@@ -1,0 +1,107 @@
+QA s52-judged-timestamps — AC3 and AC4: forged PDFs under a fictitious PKI (the crate's own test forge, tests/support), judged under strict() on 2026-10-23T00:00Z, root as the only anchor
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+--- scenario program, quoted whole: $T/copy/crates/nacre-validate/tests/qa_s52.rs (lane copy only, never the worktree)
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+// QA s52 scratch scenarios (lane copy only): forged PDFs under a fictitious PKI, printed as a
+// consuming application would read SignatureValidation::timestamps.
+mod support;
+
+use der::{DateTime, Encode};
+use nacre_pades::Level;
+use nacre_validate::{SignatureValidation, TrustAnchors, ValidationPolicy, validate_with_policy};
+use support::forge::{ChainSigner, ForgedTsa, Role, crl, document_timestamp, instant, issue, key, signed, time, with_dss};
+
+fn utc(t: std::time::SystemTime) -> String { DateTime::from_system_time(t).unwrap().to_string() }
+
+fn print(label: &str, v: &SignatureValidation) {
+    println!("== {label}");
+    println!("report: {:?}", v.report);
+    println!("best_signature_time: {:?}", v.best_signature_time.map(utc));
+    println!("timestamps: {}", v.timestamps.len());
+    for e in &v.timestamps {
+        println!("  kind={:?} gen_time={:?} path={} defect={:?}", e.kind, e.gen_time.map(utc),
+            e.path.as_ref().map(|p| format!("{} cert(s)", p.certificates.len())).unwrap_or_else(|| "None".into()), e.defect);
+    }
+}
+
+#[test]
+fn qa_s52_scenarios() {
+    let rk = key(&[0x71; 32]); let ik = key(&[0x72; 32]); let sk = key(&[0x73; 32]); let tk = key(&[0x74; 32]); let xk = key(&[0x75; 32]);
+    let root = issue(Role::Ca, "CN=QA root,O=QA,C=FR", 1, &rk, None, &rk);
+    let inter = issue(Role::Ca, "CN=QA inter,O=QA,C=FR", 2, &ik, Some(&root), &rk);
+    let signer = issue(Role::Signer, "CN=QA signer,O=QA,C=FR", 3, &sk, Some(&inter), &ik);
+    let tsa = issue(Role::Tsa, "CN=QA TSA,O=QA,C=FR", 4, &tk, Some(&inter), &ik);
+    let stranger = issue(Role::Tsa, "CN=QA stranger TSA,O=QA,C=FR", 5, &xk, None, &xk);
+    let cs = || ChainSigner { key: sk.clone(), chain: vec![signer.to_der().unwrap(), inter.to_der().unwrap()] };
+    let eight = DateTime::new(2026, 10, 22, 8, 0, 0).unwrap();
+    let nine = DateTime::new(2026, 10, 22, 9, 0, 0).unwrap();
+    let ok_tsa = |g: DateTime, imprint: Option<Vec<u8>>| ForgedTsa { key: tk.clone(), certificates: vec![tsa.to_der().unwrap()], gen_time: g, imprint };
+    let bad_tsa = ForgedTsa { key: xk.clone(), certificates: vec![stranger.to_der().unwrap()], gen_time: eight, imprint: None };
+    let crls = |pdf: &[u8]| {
+        let (a, b) = (time(2026, 10, 22, 10, 0, 0), time(2026, 11, 22, 0, 0, 0));
+        with_dss(pdf, &[], &[crl(&inter, &ik, a, b, &[]), crl(&root, &rk, a, b, &[])])
+    };
+    let rd = root.to_der().unwrap();
+    let anchors = TrustAnchors::from_certificates([rd.as_slice()]).unwrap();
+    let judge = |pdf: &[u8]| { let mut r = validate_with_policy(pdf, &anchors, instant(2026, 10, 23, 0, 0, 0), None, &ValidationPolicy::strict()).unwrap(); assert_eq!(r.len(), 1); r.remove(0) };
+
+    print("A. B-B, no timestamp", &judge(&crls(&signed(&cs(), Level::B))));
+    print("B. B-T, signature timestamp sound", &judge(&crls(&signed(&cs(), Level::T { tsa: &ok_tsa(eight, None) }))));
+    print("C. B-T, signature timestamp over a wrong imprint", &judge(&crls(&signed(&cs(), Level::T { tsa: &ok_tsa(eight, Some(vec![0x5a; 32])) }))));
+    print("D. B-T, signature timestamp by a TSA no anchor certifies", &judge(&crls(&signed(&cs(), Level::T { tsa: &bad_tsa }))));
+    let t = signed(&cs(), Level::T { tsa: &bad_tsa });
+    print("E. refused signature timestamp 08:00 + sound document timestamp 09:00", &judge(&crls(&document_timestamp(&t, &ok_tsa(nine, None)))));
+    let t2 = signed(&cs(), Level::T { tsa: &ok_tsa(eight, None) });
+    print("F. sound signature timestamp 08:00 + document timestamp over a wrong imprint", &judge(&crls(&document_timestamp(&t2, &ok_tsa(nine, Some(vec![0x5a; 32]))))));
+    let after = DateTime::new(2026, 10, 24, 0, 0, 0).unwrap();
+    print("G. B-T, signature timestamp genTime after the control date", &judge(&crls(&signed(&cs(), Level::T { tsa: &ok_tsa(after, None) }))));
+}
+---
+cwd: $T/copy   stdin: none
+$ cargo test -p nacre-validate --test qa_s52 -- --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+
+running 1 test
+== A. B-B, no timestamp
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineB }) }
+best_signature_time: None
+timestamps: 0
+== B. B-T, signature timestamp sound
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: Some("2026-10-22T08:00:00Z")
+timestamps: 1
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=3 cert(s) defect=None
+== C. B-T, signature timestamp over a wrong imprint
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: None
+timestamps: 1
+  kind=Signature gen_time=None path=None defect=Some(Token(ImprintMismatch))
+== D. B-T, signature timestamp by a TSA no anchor certifies
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: None
+timestamps: 1
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=None defect=Some(Chain(NoPath))
+== E. refused signature timestamp 08:00 + sound document timestamp 09:00
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: Some("2026-10-22T09:00:00Z")
+timestamps: 2
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=None defect=Some(Chain(NoPath))
+  kind=Document gen_time=Some("2026-10-22T09:00:00Z") path=3 cert(s) defect=None
+== F. sound signature timestamp 08:00 + document timestamp over a wrong imprint
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: Some("2026-10-22T08:00:00Z")
+timestamps: 2
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=3 cert(s) defect=None
+  kind=Document gen_time=None path=None defect=Some(Token(ImprintMismatch))
+== G. B-T, signature timestamp genTime after the control date
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: None
+timestamps: 1
+  kind=Signature gen_time=Some("2026-10-24T00:00:00Z") path=3 cert(s) defect=Some(AfterControlDate)
+test qa_s52_scenarios ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+exit: 0

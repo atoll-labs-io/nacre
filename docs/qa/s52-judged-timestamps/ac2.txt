@@ -1,0 +1,25 @@
+QA s52-judged-timestamps — AC2: the entries of ac1.txt against DSS 6.5.1's diagnostic data on the same bytes
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files, built with Install and Build)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+Source: a DSS 6.5.1 report already on disk (the one the research cites); the DSS bench itself was not started by this QA.
+$ jq -c '.DiagnosticData.Timestamp[] | {Type, ProductionTime, cert: .SigningCertificate.Certificate}' /home/lecrabe/dev/atoll/patelle/.worktrees/s03-verify-decision/target/conformance/decision-fictive.signed.pdf.json
+{"Type":"SIGNATURE_TIMESTAMP","ProductionTime":"2026-12-13T09:12:48Z","cert":"C-2DA09DA7F4131F9FE72DB6C5E6E9C9656755AF043F1EA742CC0D2120E141EBFC"}
+{"Type":"DOCUMENT_TIMESTAMP","ProductionTime":"2026-12-13T09:12:49Z","cert":"C-574FEA17AAFA5E7C6A2B9B08C998B1735E450B3873CA44E6A24CA0930E63F3B0"}
+exit: 0
+
+$ jq -c '[.DiagnosticData.Signature[0].SignatureScope[] | .Description]' (same file)
+["The document ByteRange : [0, 919, 35419, 577]"]
+
+$ grep -a -o '/ByteRange *\[[^]]*\]' conformance/corpus/foreign/public/patelle-decision-lta.pdf
+/ByteRange [0 919 35419 577                   ]
+/ByteRange [0 45460 78230 512                 ]
+exit: 0
+
+Nacre (ac1.txt, dss()):
+    println!("  - kind: {:?}", entry.kind);
+    println!("    gen_time: {}", entry.gen_time.map(utc).unwrap_or_else(|| "None".into()));
+            println!("Err: {e}  (kind: {:?})", e.kind());
+  - kind: Signature
+    gen_time: 2026-12-13T09:12:48Z
+      [0] subject=CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US notAfter=2037-11-04T23:59:59Z sha256=2DA09DA7F4131F9FE72DB6C5E6E9C9656755AF043F1EA742CC0D2120E141EBFC
