@@ -1,0 +1,76 @@
+QA s52-judged-timestamps — AC5: the new public types seen from a downstream crate, and the crate documentation
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+--- $T/scratch/consumer/src/bin/exhaustive.rs, quoted whole
+// QA s52: a downstream crate must not build the new types by literal nor match them exhaustively.
+use nacre_validate::{JudgedTimestamp, TimestampDefect, TimestampKind};
+fn kind(k: TimestampKind) -> u8 { match k { TimestampKind::Signature => 0, TimestampKind::Document => 1 } }
+fn defect(d: &TimestampDefect) -> u8 { match d { TimestampDefect::AfterControlDate => 0, TimestampDefect::Token(_) => 1, TimestampDefect::Chain(_) => 2, TimestampDefect::SignedBytes(_) => 3, TimestampDefect::CaKeyIdentifierMissing { .. } => 4, TimestampDefect::Revocation(_) => 5 } }
+fn build() -> JudgedTimestamp { JudgedTimestamp { kind: TimestampKind::Signature, gen_time: None, path: None, defect: None } }
+fn main() { let _ = (kind, defect, build); }
+---
+cwd: $T/scratch/consumer
+$ cargo build --bin exhaustive
+error[E0639]: cannot create non-exhaustive struct using struct expression
+ --> src/bin/exhaustive.rs:5:33
+  |
+5 | fn build() -> JudgedTimestamp { JudgedTimestamp { kind: TimestampKind::Signature, gen_time: None, path: None, defect: None } }
+  |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0004]: non-exhaustive patterns: `_` not covered
+  --> src/bin/exhaustive.rs:3:41
+   |
+ 3 | fn kind(k: TimestampKind) -> u8 { match k { TimestampKind::Signature => 0, TimestampKind::Document => 1 } }
+   |                                         ^ pattern `_` not covered
+   |
+note: `TimestampKind` defined here
+  --> $T/copy/crates/nacre-validate/src/report.rs:66:1
+   |
+66 | pub enum TimestampKind {
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = note: the matched value is of type `TimestampKind`
+   = note: `TimestampKind` is marked as non-exhaustive, so a wildcard `_` is necessary to match exhaustively
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+ 3 | fn kind(k: TimestampKind) -> u8 { match k { TimestampKind::Signature => 0, TimestampKind::Document => 1, _ => todo!() } }
+   |                                                                                                        ++++++++++++++
+
+error[E0004]: non-exhaustive patterns: `&_` not covered
+  --> src/bin/exhaustive.rs:4:46
+   |
+ 4 | fn defect(d: &TimestampDefect) -> u8 { match d { TimestampDefect::AfterControlDate => 0, TimestampDefect::Token(_) => 1, TimestampDe...
+   |                                              ^ pattern `&_` not covered
+   |
+note: `TimestampDefect` defined here
+  --> $T/copy/crates/nacre-validate/src/report.rs:76:1
+   |
+76 | pub enum TimestampDefect {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: the matched value is of type `&TimestampDefect`
+   = note: `TimestampDefect` is marked as non-exhaustive, so a wildcard `_` is necessary to match exhaustively
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+ 4 | fn defect(d: &TimestampDefect) -> u8 { match d { TimestampDefect::AfterControlDate => 0, TimestampDefect::Token(_) => 1, TimestampDefect::Chain(_) => 2, TimestampDefect::SignedBytes(_) => 3, TimestampDefect::CaKeyIdentifierMissing { .. } => 4, TimestampDefect::Revocation(_) => 5, &_ => todo!() } }
+   |                                                                                                                                                                                                                                                                                        +++++++++++++++
+
+Some errors have detailed explanations: E0004, E0639.
+For more information about an error, try `rustc --explain E0004`.
+error: could not compile `s52-consumer` (bin "exhaustive") due to 3 previous errors
+exit: 101
+(expected: refused, each new type being #[non_exhaustive])
+
+cwd: worktree
+$ grep -n 'left out of the result' crates/nacre-validate/src/*.rs
+crates/nacre-validate/src/policy.rs:43:    /// `TOTAL_FAILED`. Off, such a field is left out of the result, as DSS does.
+crates/nacre-validate/src/validate.rs:131:/// `/ByteRange` cannot be used is left out of the result. With
+(both lines concern unusable signature fields, not document timestamps)
+
+$ sed -n 57,59p crates/nacre-validate/src/lib.rs
+//! `NO_CERTIFICATE_CHAIN_FOUND`. Document timestamps (`/SubFilter /ETSI.RFC3161`) are not
+//! listed as signatures: each one after a signature is judged, with that signature's own
+//! timestamps, into its [`SignatureValidation::timestamps`].
+
+$ git diff main...story/s52-judged-timestamps -- crates/nacre-validate/src | grep -E '^-\s*pub '
+-pub use report::{AllowedChange, Defect, LaterRevision, RevisionVerdict, SignatureValidation};
+(the one removed line is the single-line re-export, replaced by a multi-line one holding the same five names plus the three new)

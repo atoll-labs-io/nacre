@@ -1,0 +1,36 @@
+QA s52-judged-timestamps — AC4: best_signature_time against the entry that proves it
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+From ac3.txt, scenario E (the earliest genTime is refused, the later entry proves):
+== E. refused signature timestamp 08:00 + sound document timestamp 09:00
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: Some("2026-10-22T09:00:00Z")
+timestamps: 2
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=None defect=Some(Chain(NoPath))
+
+From ac3.txt, scenario F (the earliest entry proves, the later one is refused):
+== F. sound signature timestamp 08:00 + document timestamp over a wrong imprint
+report: ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLt }) }
+best_signature_time: Some("2026-10-22T08:00:00Z")
+timestamps: 2
+  kind=Signature gen_time=Some("2026-10-22T08:00:00Z") path=3 cert(s) defect=None
+
+From ac1.txt, the s51 file under dss() and strict():
+    println!("    defect: {:?}", entry.defect);
+            println!("control date: {}  policy: {mode}  signatures: {}", utc(at), sigs.len());
+                println!("  best_signature_time: {}", sig.best_signature_time.map(utc).unwrap_or_else(|| "None".into()));
+                println!("  earliest gen_time among entries with no defect: {}", proving.iter().min().copied().map(utc).unwrap_or_else(|| "None".into()));
+control date: 2027-01-01T00:00:00Z  policy: dss  signatures: 1
+  best_signature_time: 2026-12-13T09:12:48Z
+    defect: None
+    defect: Some(Revocation(Missing { depth: 0 }))
+  earliest gen_time among entries with no defect: 2026-12-13T09:12:48Z
+control date: 2027-01-01T00:00:00Z  policy: strict  signatures: 1
+  best_signature_time: None
+    defect: Some(Revocation(Missing { depth: 0 }))
+    defect: Some(Revocation(Missing { depth: 0 }))
+  earliest gen_time among entries with no defect: None
+control date: 2027-01-01T00:00:00Z  policy: no-anchor  signatures: 1
+  best_signature_time: None
+  earliest gen_time among entries with no defect: None

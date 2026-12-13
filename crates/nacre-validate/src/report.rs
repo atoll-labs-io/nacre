@@ -37,6 +37,57 @@ pub struct SignatureValidation {
     /// control date then standing for it. The level of [`SignatureValidation::report`] does
     /// not depend on it (ADR-0025).
     pub best_signature_time: Option<SystemTime>,
+    /// The timestamps judged for this signature, oldest first in file order: its signature
+    /// timestamps in attribute order, then each document timestamp after it, by revision.
+    /// Empty when the signature has no timestamp, when no trust anchor was given, or when
+    /// the signature failed before its chain was judged. The earliest
+    /// [`JudgedTimestamp::gen_time`] of the entries with no defect is
+    /// [`SignatureValidation::best_signature_time`].
+    pub timestamps: Vec<JudgedTimestamp>,
+}
+
+/// One timestamp the validator judged for a signature, and its verdict.
+#[non_exhaustive]
+#[derive(Debug)]
+pub struct JudgedTimestamp {
+    pub kind: TimestampKind,
+    /// The token's `genTime`, `Some` once the token verifies over its imprint.
+    pub gen_time: Option<SystemTime>,
+    /// The timestamping authority's path, leaf first, `Some` once it was built, kept when a
+    /// check judged after it refused the token.
+    pub path: Option<CertificatePath>,
+    /// The first rule the timestamp broke; `None` means it proves its `genTime`.
+    pub defect: Option<TimestampDefect>,
+}
+
+/// Where a judged timestamp sits.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimestampKind {
+    /// A signature timestamp, an unsigned attribute over the signature value.
+    Signature,
+    /// A document timestamp (`/SubFilter /ETSI.RFC3161`) in a revision after the signature.
+    Document,
+}
+
+/// Why a judged timestamp proves no time, in the order the checks run.
+#[non_exhaustive]
+#[derive(Debug)]
+pub enum TimestampDefect {
+    /// A document timestamp whose `/ByteRange` or `/Contents` fails the checks a
+    /// signature's pass, or whose `/Contents` holds no DER ([`Defect::ContentsNotDer`]).
+    SignedBytes(Defect),
+    /// The token is unreadable or does not verify over its imprint.
+    Token(nacre_tsp::Error),
+    /// The authority's path was not built to a trust anchor at the control date.
+    Chain(ChainDefect),
+    /// The CA certificate at `depth` of the authority's path, below the anchor, has no
+    /// `subjectKeyIdentifier` (ADR-0030).
+    CaKeyIdentifierMissing { depth: usize },
+    /// The authority's path fails revocation at the control date.
+    Revocation(RevocationDefect),
+    /// The `genTime` is after the control date.
+    AfterControlDate,
 }
 
 /// One revision appended after a signature, and what it changes.
@@ -188,6 +239,7 @@ impl SignatureValidation {
             later_revisions,
             chain,
             best_signature_time,
+            timestamps: Vec::new(),
         }
     }
 
@@ -291,6 +343,7 @@ impl SignatureValidation {
             later_revisions,
             chain: None,
             best_signature_time: None,
+            timestamps: Vec::new(),
         }
     }
 }

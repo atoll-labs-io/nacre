@@ -54,8 +54,9 @@
 //! anchor's delegated OCSP responder, which only a switch judges. [`validate_with_anchors`]
 //! does the same with no source. [`build_chain`] builds and judges a path with no PDF, for
 //! any format. [`validate`] trusts no anchor, so a sound signature ends `INDETERMINATE` /
-//! `NO_CERTIFICATE_CHAIN_FOUND`. Document timestamps (`/SubFilter /ETSI.RFC3161`) are left
-//! out of the result.
+//! `NO_CERTIFICATE_CHAIN_FOUND`. Document timestamps (`/SubFilter /ETSI.RFC3161`) are not
+//! listed as signatures: each one after a signature is judged, with that signature's own
+//! timestamps, into its [`SignatureValidation::timestamps`].
 //!
 //! Every listed signature's report carries the level its structure reaches, whatever its
 //! verdict, as DSS 6.5.1 reads it (ADR-0025): the form from `/SubFilter` (PAdES or PKCS7),
@@ -95,7 +96,10 @@ pub use chain::{CertificatePath, ChainDefect, TrustAnchors, build_chain};
 pub use error::Error;
 pub use nacre_pdf::ObjectId;
 pub use policy::ValidationPolicy;
-pub use report::{AllowedChange, Defect, LaterRevision, RevisionVerdict, SignatureValidation};
+pub use report::{
+    AllowedChange, Defect, JudgedTimestamp, LaterRevision, RevisionVerdict, SignatureValidation,
+    TimestampDefect, TimestampKind,
+};
 pub use revocation::RevocationDefect;
 pub use validate::{
     validate, validate_with_anchors, validate_with_policy, validate_with_revocation,

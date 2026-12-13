@@ -1,0 +1,25 @@
+QA s52-judged-timestamps — AC1 invalid inputs: an empty file, a truncated PDF, a signature that fails before its chain (program as in ac1.txt)
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files, built with Install and Build)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+cwd: $T/run; empty.pdf made by ': > empty.pdf'; truncated.pdf by 'head -c 4000 patelle-decision-lta.pdf > truncated.pdf'
+
+cwd: $T/run   stdin: none
+$ s52-consumer dss $T/run/empty.pdf $T/copy/conformance/corpus/foreign/anchors
+Err: the PDF cannot be read: the input does not start with %PDF-  (kind: InvalidInput)
+exit: 1
+
+cwd: $T/run   stdin: none
+$ s52-consumer dss $T/run/truncated.pdf $T/copy/conformance/corpus/foreign/anchors
+Err: the PDF cannot be read: no startxref statement in the last 1024 bytes  (kind: InvalidInput)
+exit: 1
+
+cwd: $T/run   stdin: none
+$ s52-consumer dss $T/copy/conformance/corpus/foreign/public/pdf-signed-added-page.pdf $T/copy/conformance/corpus/foreign/anchors
+control date: 2027-01-01T00:00:00Z  policy: dss  signatures: 1
+signature #0: report=ValidationReport { indication: TotalFailed, sub_indication: Some(FormatFailure), level: Some(SignatureLevel { form: PAdES, profile: BaselineB }) }
+  best_signature_time: None
+  timestamps: 0 entries
+  earliest gen_time among entries with no defect: None
+exit: 0
+

@@ -1,0 +1,150 @@
+QA s52-judged-timestamps — AC1 nominal: the s51 B-LTA file read through the public API, as Patelle would
+Tree checked: 20d6fc5c1fd4bc3827b0727d12a2fbbc197ceef1 (lane copy of the worktree's tracked files, built with Install and Build)
+$T below stands for the lane directory /tmp/polype-qa-s52-judged-timestamps.UNSNsA
+
+--- scenario program, quoted whole: $T/scratch/consumer/Cargo.toml
+[package]
+name = "s52-consumer"
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+nacre-validate = { path = "../../copy/crates/nacre-validate" }
+der = { version = "0.8", features = ["alloc", "pem"] }
+x509-cert = "0.3"
+sha2 = "0.11"
+--- $T/scratch/consumer/src/main.rs
+// QA s52: what an application such as Patelle reads from SignatureValidation::timestamps.
+use std::time::SystemTime;
+
+use der::{DateTime, Decode};
+use nacre_validate::{
+    JudgedTimestamp, TrustAnchors, ValidationPolicy, validate, validate_with_policy,
+};
+use sha2::{Digest, Sha256};
+use x509_cert::Certificate;
+
+fn utc(at: SystemTime) -> String {
+    DateTime::from_system_time(at).map(|d| d.to_string()).unwrap_or_else(|e| format!("<{e}>"))
+}
+
+fn anchors(dir: &str) -> TrustAnchors {
+    let ders: Vec<Vec<u8>> = ["nacre-test-signer.pem", "digicert-assured-id-root-ca.pem", "ssl-com-root-rsa.pem"]
+        .iter()
+        .map(|f| der::pem::decode_vec(&std::fs::read(format!("{dir}/{f}")).unwrap()).unwrap().1)
+        .collect();
+    TrustAnchors::from_certificates(ders.iter().map(Vec::as_slice)).unwrap()
+}
+
+fn show(entry: &JudgedTimestamp) {
+    println!("  - kind: {:?}", entry.kind);
+    println!("    gen_time: {}", entry.gen_time.map(utc).unwrap_or_else(|| "None".into()));
+    match &entry.path {
+        None => println!("    path: None"),
+        Some(path) => {
+            println!("    path: {} certificate(s), leaf first", path.certificates.len());
+            for (i, c) in path.certificates.iter().enumerate() {
+                let cert = Certificate::from_der(c).unwrap();
+                let hex: String = Sha256::digest(c).iter().map(|b| format!("{b:02X}")).collect();
+                println!(
+                    "      [{i}] subject={} notAfter={} sha256={}",
+                    cert.tbs_certificate().subject(),
+                    cert.tbs_certificate().validity().not_after,
+                    hex
+                );
+            }
+        }
+    }
+    println!("    defect: {:?}", entry.defect);
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let (mode, pdf_path, anchor_dir) = (&args[1], &args[2], args.get(3));
+    let pdf = std::fs::read(pdf_path).unwrap();
+    let at = DateTime::new(2027, 1, 1, 0, 0, 0).unwrap().to_system_time();
+    let result = match mode.as_str() {
+        "dss" => validate_with_policy(&pdf, &anchors(anchor_dir.unwrap()), at, None, &ValidationPolicy::dss()),
+        "strict" => validate_with_policy(&pdf, &anchors(anchor_dir.unwrap()), at, None, &ValidationPolicy::strict()),
+        "no-anchor" => validate(&pdf),
+        other => { eprintln!("unknown mode {other}"); std::process::exit(2) }
+    };
+    match result {
+        Err(e) => {
+            println!("Err: {e}  (kind: {:?})", e.kind());
+            std::process::exit(1);
+        }
+        Ok(sigs) => {
+            println!("control date: {}  policy: {mode}  signatures: {}", utc(at), sigs.len());
+            for (n, sig) in sigs.iter().enumerate() {
+                println!("signature #{n}: report={:?}", sig.report);
+                println!("  best_signature_time: {}", sig.best_signature_time.map(utc).unwrap_or_else(|| "None".into()));
+                println!("  timestamps: {} entr{}", sig.timestamps.len(), if sig.timestamps.len() == 1 { "y" } else { "ies" });
+                sig.timestamps.iter().for_each(show);
+                let proving: Vec<_> = sig.timestamps.iter().filter(|e| e.defect.is_none()).filter_map(|e| e.gen_time).collect();
+                println!("  earliest gen_time among entries with no defect: {}", proving.iter().min().copied().map(utc).unwrap_or_else(|| "None".into()));
+            }
+        }
+    }
+}
+--- built with: cd $T/scratch/consumer && cargo build  (exit 0)
+
+cwd: $T/run   stdin: none
+$ s52-consumer dss $T/copy/conformance/corpus/foreign/public/patelle-decision-lta.pdf $T/copy/conformance/corpus/foreign/anchors
+control date: 2027-01-01T00:00:00Z  policy: dss  signatures: 1
+signature #0: report=ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLta }) }
+  best_signature_time: 2026-12-13T09:12:48Z
+  timestamps: 2 entries
+  - kind: Signature
+    gen_time: 2026-12-13T09:12:48Z
+    path: 4 certificate(s), leaf first
+      [0] subject=CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US notAfter=2037-11-04T23:59:59Z sha256=2DA09DA7F4131F9FE72DB6C5E6E9C9656755AF043F1EA742CC0D2120E141EBFC
+      [1] subject=CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US notAfter=2038-01-14T23:59:59Z sha256=CA0B1554ECD901EA19DCAD8749E9F2648C8D6DFCEA1ADD9D2C2109415BB82CCD
+      [2] subject=CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US notAfter=2031-11-09T23:59:59Z sha256=33846B545A49C9BE4903C60E01713C1BD4E4EF31EA65CD95D69E62794F30B941
+      [3] subject=CN=DigiCert Assured ID Root CA,OU=www.digicert.com,O=DigiCert Inc,C=US notAfter=2031-11-10T00:00:00Z sha256=3E9099B5015E8F486C00BCEA9D111EE721FABA355A89BCF1DF69561E3DC6325C
+    defect: None
+  - kind: Document
+    gen_time: 2026-12-13T09:12:49Z
+    path: 3 certificate(s), leaf first
+      [0] subject=CN=SSL.com Timestamping Unit 2026 E1,O=SSL Corp,L=Houston,ST=Texas,C=US notAfter=2036-06-09T17:22:45Z sha256=574FEA17AAFA5E7C6A2B9B08C998B1735E450B3873CA44E6A24CA0930E63F3B0
+      [1] subject=CN=SSL.com Timestamping Issuing RSA CA 2,O=SSL Corp,L=Houston,ST=Texas,C=US notAfter=2041-02-12T17:39:39Z sha256=A06CEE4E0F3F70E5307DB186EAB839D5BCCE91BB65C9077099DCE31C16BFA5AD
+      [2] subject=CN=SSL.com Root Certification Authority RSA,O=SSL Corporation,L=Houston,ST=Texas,C=US notAfter=2041-02-12T17:39:39Z sha256=85666A562EE0BE5CE925C1D8890A6F76A87EC16D4D7D5F29EA7419CF20123B69
+    defect: Some(Revocation(Missing { depth: 0 }))
+  earliest gen_time among entries with no defect: 2026-12-13T09:12:48Z
+exit: 0
+
+cwd: $T/run   stdin: none
+$ s52-consumer strict $T/copy/conformance/corpus/foreign/public/patelle-decision-lta.pdf $T/copy/conformance/corpus/foreign/anchors
+control date: 2027-01-01T00:00:00Z  policy: strict  signatures: 1
+signature #0: report=ValidationReport { indication: TotalPassed, sub_indication: None, level: Some(SignatureLevel { form: PAdES, profile: BaselineLta }) }
+  best_signature_time: None
+  timestamps: 2 entries
+  - kind: Signature
+    gen_time: 2026-12-13T09:12:48Z
+    path: 4 certificate(s), leaf first
+      [0] subject=CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US notAfter=2037-11-04T23:59:59Z sha256=2DA09DA7F4131F9FE72DB6C5E6E9C9656755AF043F1EA742CC0D2120E141EBFC
+      [1] subject=CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US notAfter=2038-01-14T23:59:59Z sha256=CA0B1554ECD901EA19DCAD8749E9F2648C8D6DFCEA1ADD9D2C2109415BB82CCD
+      [2] subject=CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US notAfter=2031-11-09T23:59:59Z sha256=33846B545A49C9BE4903C60E01713C1BD4E4EF31EA65CD95D69E62794F30B941
+      [3] subject=CN=DigiCert Assured ID Root CA,OU=www.digicert.com,O=DigiCert Inc,C=US notAfter=2031-11-10T00:00:00Z sha256=3E9099B5015E8F486C00BCEA9D111EE721FABA355A89BCF1DF69561E3DC6325C
+    defect: Some(Revocation(Missing { depth: 0 }))
+  - kind: Document
+    gen_time: 2026-12-13T09:12:49Z
+    path: 3 certificate(s), leaf first
+      [0] subject=CN=SSL.com Timestamping Unit 2026 E1,O=SSL Corp,L=Houston,ST=Texas,C=US notAfter=2036-06-09T17:22:45Z sha256=574FEA17AAFA5E7C6A2B9B08C998B1735E450B3873CA44E6A24CA0930E63F3B0
+      [1] subject=CN=SSL.com Timestamping Issuing RSA CA 2,O=SSL Corp,L=Houston,ST=Texas,C=US notAfter=2041-02-12T17:39:39Z sha256=A06CEE4E0F3F70E5307DB186EAB839D5BCCE91BB65C9077099DCE31C16BFA5AD
+      [2] subject=CN=SSL.com Root Certification Authority RSA,O=SSL Corporation,L=Houston,ST=Texas,C=US notAfter=2041-02-12T17:39:39Z sha256=85666A562EE0BE5CE925C1D8890A6F76A87EC16D4D7D5F29EA7419CF20123B69
+    defect: Some(Revocation(Missing { depth: 0 }))
+  earliest gen_time among entries with no defect: None
+exit: 0
+
+cwd: $T/run   stdin: none
+$ s52-consumer no-anchor $T/copy/conformance/corpus/foreign/public/patelle-decision-lta.pdf
+control date: 2027-01-01T00:00:00Z  policy: no-anchor  signatures: 1
+signature #0: report=ValidationReport { indication: Indeterminate, sub_indication: Some(NoCertificateChainFound), level: Some(SignatureLevel { form: PAdES, profile: BaselineLta }) }
+  best_signature_time: None
+  timestamps: 0 entries
+  earliest gen_time among entries with no defect: None
+exit: 0
+

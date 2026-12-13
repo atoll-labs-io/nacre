@@ -18,8 +18,8 @@ use crate::modifications::changed_since;
 use crate::revisions::{Qualified, qualify};
 use crate::revocation::{FRESHNESS_TOLERANCE, RevocationPool, judge_path};
 use crate::{
-    CertificatePath, ChainDefect, Defect, Error, LaterRevision, RevisionVerdict,
-    SignatureValidation, TrustAnchors, ValidationPolicy,
+    CertificatePath, ChainDefect, Defect, Error, JudgedTimestamp, LaterRevision, RevisionVerdict,
+    SignatureValidation, TimestampDefect, TimestampKind, TrustAnchors, ValidationPolicy,
 };
 
 /// Bounds the hashing one call may do to 64 times the largest accepted input (50 MB).
@@ -37,8 +37,8 @@ pub(crate) const MAX_TIMESTAMPS: usize = 16;
 /// Validates the integrity of every signature of `pdf`, in field order, and qualifies each
 /// revision appended after it, trusting no certificate.
 ///
-/// An empty signature field and a document timestamp (`/SubFilter /ETSI.RFC3161`) are left
-/// out; a field whose `/V` is neither a reference nor names a dictionary is listed with
+/// An empty signature field is left out, and a document timestamp (`/SubFilter
+/// /ETSI.RFC3161`) is not listed as a signature; a field whose `/V` is neither a reference nor names a dictionary is listed with
 /// [`Defect::NotASignatureDictionary`]. A signature whose bytes and CMS verify, and whose
 /// later revisions are all allowed, ends `INDETERMINATE` / `NO_CERTIFICATE_CHAIN_FOUND`,
 /// since no path can reach an anchor; any defect ends `TOTAL_FAILED` or `INDETERMINATE`
@@ -71,7 +71,9 @@ pub fn validate_with_anchors(
 /// The best-signature-time is the `genTime` of the earliest timestamp whose token verifies,
 /// whose authority's path (leaf `id-kp-timeStamping`) reaches `anchors` valid at `at`, and
 /// whose revocation passes at `at`; with no such timestamp, or one dated after `at`, it is
-/// `at`. It is returned in [`SignatureValidation::best_signature_time`]. A signature
+/// `at`. It is returned in [`SignatureValidation::best_signature_time`], and every timestamp
+/// judged, with its `genTime`, its authority's path and its verdict, in
+/// [`SignatureValidation::timestamps`]. A signature
 /// timestamp counts over the signature value; a document timestamp in a revision after the
 /// signature counts over its own signed bytes, which must pass the checks a signature's
 /// do. At most 16 of each are judged, each against a SHA-256 imprint only: a token whose
@@ -387,7 +389,7 @@ impl Context<'_> {
         let pool =
             RevocationPool::from_der(&revocation, self.policy.refuse_critical_ocsp_extensions);
 
-        let stamped = tokens.iter().filter_map(|token| {
+        let stamped = tokens.iter().map(|token| {
             let certificates: Vec<&[u8]> = token
                 .certificates
                 .iter()
@@ -395,12 +397,23 @@ impl Context<'_> {
                 .chain(&self.dss.certificates)
                 .map(Vec::as_slice)
                 .collect();
-            self.proven_time(token.der, &certificates, &signed.imprint, &pool)
+            self.proven_time(
+                TimestampKind::Signature,
+                token.der,
+                &certificates,
+                &signed.imprint,
+                &pool,
+            )
         });
         let archived = later
             .iter()
-            .filter_map(|timestamp| self.document_time(timestamp, signed, &pool));
-        let best_signature_time = stamped.chain(archived).min();
+            .map(|timestamp| self.document_time(timestamp, signed, &pool));
+        let timestamps: Vec<JudgedTimestamp> = stamped.chain(archived).collect();
+        let best_signature_time = timestamps
+            .iter()
+            .filter(|entry| entry.defect.is_none())
+            .filter_map(|entry| entry.gen_time)
+            .min();
         let time = best_signature_time.unwrap_or(self.at);
         // With no proof of existence, data issued long before the control date could
         // predate a revocation the signer's key already suffered.
@@ -438,7 +451,7 @@ impl Context<'_> {
                 )
                 .map_err(Defect::Revocation)
                 .and_then(|()| self.after_revocation(&path, signed, time));
-                match defect {
+                let judged = match defect {
                     Ok(()) => {
                         SignatureValidation::sound(field, mine, Some(path), best_signature_time)
                     }
@@ -449,13 +462,19 @@ impl Context<'_> {
                         path,
                         best_signature_time,
                     ),
+                };
+                SignatureValidation {
+                    timestamps,
+                    ..judged
                 }
             }
-            Err(ChainDefect::NoPath) => {
-                SignatureValidation::sound(field, mine, None, best_signature_time)
-            }
+            Err(ChainDefect::NoPath) => SignatureValidation {
+                timestamps,
+                ..SignatureValidation::sound(field, mine, None, best_signature_time)
+            },
             Err(defect) => SignatureValidation {
                 best_signature_time,
+                timestamps,
                 ..SignatureValidation::defective(field, Defect::Chain(defect), mine)
             },
         }
@@ -503,28 +522,43 @@ impl Context<'_> {
         }
     }
 
-    /// The `genTime` the document timestamp `timestamp` proves for `signed`: its signed
-    /// bytes pass the checks of a signature's, `/SubFilter /ETSI.RFC3161` allowed, and its
-    /// token proves a time over their SHA-256 ([`Context::proven_time`]), its authority's
-    /// path built from the certificates of the token, of `signed` and of the `/DSS`.
+    /// The document timestamp `timestamp` judged for `signed`: it proves its `genTime` when
+    /// its signed bytes pass the checks of a signature's, `/SubFilter /ETSI.RFC3161`
+    /// allowed, and its token proves a time over their SHA-256 ([`Context::proven_time`]),
+    /// its authority's path built from the certificates of the token, of `signed` and of
+    /// the `/DSS`.
     fn document_time(
         &self,
         timestamp: &DocumentTimestamp,
         signed: &Signed,
         pool: &RevocationPool,
-    ) -> Option<SystemTime> {
-        let (end, contents, [b, c]) = signed_bytes(
+    ) -> JudgedTimestamp {
+        let refused = |defect| JudgedTimestamp {
+            kind: TimestampKind::Document,
+            gen_time: None,
+            path: None,
+            defect: Some(TimestampDefect::SignedBytes(defect)),
+        };
+        let (end, contents, [b, c]) = match signed_bytes(
             self.doc,
             self.pdf,
             Some(timestamp.dict.clone()),
             self.policy,
             &[b"ETSI.RFC3161"],
-        )
-        .ok()?;
-        let token = der_prefix(&contents)?;
+        ) {
+            Ok(bytes) => bytes,
+            Err(defect) => return refused(defect),
+        };
+        let (Some(token), Some(first), Some(second)) = (
+            der_prefix(&contents),
+            self.pdf.get(..b),
+            self.pdf.get(c..end),
+        ) else {
+            return refused(Defect::ContentsNotDer);
+        };
         let mut hasher = Sha256::new();
-        hasher.update(self.pdf.get(..b)?);
-        hasher.update(self.pdf.get(c..end)?);
+        hasher.update(first);
+        hasher.update(second);
         let imprint = hasher.finalize();
         let own = SignedData::from_der(token)
             .map(|data| data.certificates)
@@ -535,7 +569,13 @@ impl Context<'_> {
             .chain(&self.dss.certificates)
             .map(Vec::as_slice)
             .collect();
-        self.proven_time(token, &certificates, &imprint, pool)
+        self.proven_time(
+            TimestampKind::Document,
+            token,
+            &certificates,
+            &imprint,
+            pool,
+        )
     }
 
     /// The start of the window in which a "not revoked" counts, under
@@ -546,7 +586,8 @@ impl Context<'_> {
             .then(|| self.at.checked_sub(FRESHNESS_TOLERANCE).unwrap_or(self.at))
     }
 
-    /// The `genTime` the timestamp token `token` proves over `imprint`, when it verifies,
+    /// The timestamp token `token` of `kind` judged: it proves its `genTime` over `imprint`
+    /// when it verifies,
     /// its authority's path, built from `certificates`, reaches an anchor at the control
     /// date, holds no CA below the anchor without `subjectKeyIdentifier`, as DSS 6.5.1
     /// requires (ADR-0030), and passes revocation there, and it is not after the control
@@ -555,25 +596,37 @@ impl Context<'_> {
     /// existence.
     fn proven_time(
         &self,
+        kind: TimestampKind,
         token: &[u8],
         certificates: &[&[u8]],
         imprint: &[u8],
         pool: &RevocationPool,
-    ) -> Option<SystemTime> {
-        let verified = nacre_tsp::verify_token(token, DigestAlgorithm::Sha256, imprint).ok()?;
-        let path = build_path(
+    ) -> JudgedTimestamp {
+        let entry = |gen_time, path, defect| JudgedTimestamp {
+            kind,
+            gen_time,
+            path,
+            defect,
+        };
+        let verified = match nacre_tsp::verify_token(token, DigestAlgorithm::Sha256, imprint) {
+            Ok(verified) => verified,
+            Err(error) => return entry(None, None, Some(TimestampDefect::Token(error))),
+        };
+        let time = x509_cert::time::Time::from(verified.gen_time()).to_system_time();
+        let path = match build_path(
             verified.tsa_certificate(),
             certificates,
             self.anchors,
             self.at,
             Purpose::Timestamping,
             Rules::STRICT,
-        )
-        .ok()?;
-        if ca_without_key_identifier(&path).is_some() {
-            return None;
-        }
-        judge_path(
+        ) {
+            Ok(path) => path,
+            Err(defect) => return entry(Some(time), None, Some(TimestampDefect::Chain(defect))),
+        };
+        let defect = if let Some(depth) = ca_without_key_identifier(&path) {
+            Some(TimestampDefect::CaKeyIdentifierMissing { depth })
+        } else if let Err(defect) = judge_path(
             &path,
             pool,
             self.source,
@@ -581,10 +634,14 @@ impl Context<'_> {
             self.fresh_from(),
             None,
             self.policy,
-        )
-        .ok()?;
-        let time = x509_cert::time::Time::from(verified.gen_time()).to_system_time();
-        (time <= self.at).then_some(time)
+        ) {
+            Some(TimestampDefect::Revocation(defect))
+        } else if time > self.at {
+            Some(TimestampDefect::AfterControlDate)
+        } else {
+            None
+        };
+        entry(Some(time), Some(path), defect)
     }
 }
 
