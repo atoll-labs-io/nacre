@@ -9,7 +9,9 @@ use der::{Decode, Encode, Reader, SliceReader};
 use nacre_core::{SubIndication, ValidationReport};
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use rsa::pkcs8::DecodePublicKey;
-use sha2::{Digest, Sha256};
+use sha1::Sha1;
+use sha2::digest::const_oid::AssociatedOid;
+use sha2::{Digest, Sha256, Sha384};
 use spki::{ObjectIdentifier, SubjectPublicKeyInfoOwned};
 use x509_cert::Certificate;
 use x509_cert::ext::pkix::{
@@ -27,6 +29,10 @@ pub(crate) const MAX_POOL_LEN: usize = 256;
 const ECDSA_WITH_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
 const SHA256_WITH_RSA_ENCRYPTION: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
+const SHA384_WITH_RSA_ENCRYPTION: ObjectIdentifier =
+    ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12");
+const SHA1_WITH_RSA_ENCRYPTION: ObjectIdentifier =
+    ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
 const EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
 const PRIME256V1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7");
 const RSA_ENCRYPTION: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
@@ -308,9 +314,11 @@ impl Node {
         })
     }
 
-    /// Whether `self` names itself as issuer and its own key verifies its signature.
+    /// Whether `self` names itself as issuer and its own key verifies its signature. A
+    /// `sha1WithRSAEncryption` signature counts here, and nowhere else: a key's statement
+    /// about itself gives no trust, which comes from the anchors (ADR-0032).
     pub(crate) fn is_self_signed(&self) -> bool {
-        self.subject == self.issuer && signed_by(self, self)
+        self.subject == self.issuer && (signed_by(self, self) || self_signed_in_sha1(self))
     }
 
     /// Whether `self` may have issued `child`, before any signature is checked.
@@ -548,16 +556,11 @@ pub(crate) fn repeats_extension(certificate: &Certificate) -> bool {
 
 /// Whether `issuer`'s key verifies `child`'s signature over its TBS bytes as received.
 pub(crate) fn signed_by(child: &Node, issuer: &Node) -> bool {
-    let certificate = &child.certificate;
-    // RFC 5280 §4.1.1.2: the unsigned outer algorithm must repeat the signed one.
-    if certificate.signature_algorithm() != certificate.tbs_certificate().signature() {
-        return false;
-    }
-    let (Some(tbs), Some(signature)) = (&child.tbs, certificate.signature().as_bytes()) else {
+    let Some((algorithm, tbs, signature)) = signed_parts(child) else {
         return false;
     };
     verify_signed(
-        certificate.signature_algorithm().oid,
+        algorithm,
         issuer
             .certificate
             .tbs_certificate()
@@ -567,9 +570,36 @@ pub(crate) fn signed_by(child: &Node, issuer: &Node) -> bool {
     )
 }
 
-enum KeyKind {
-    EcP256,
-    Rsa,
+/// Whether `node`'s own RSA key verifies its `sha1WithRSAEncryption` signature (ADR-0032).
+fn self_signed_in_sha1(node: &Node) -> bool {
+    let Some((algorithm, tbs, signature)) = signed_parts(node) else {
+        return false;
+    };
+    let spki = node.certificate.tbs_certificate().subject_public_key_info();
+    algorithm == SHA1_WITH_RSA_ENCRYPTION
+        && spki.algorithm.oid == RSA_ENCRYPTION
+        && verify_rsa::<Sha1>(spki, tbs, signature)
+}
+
+/// The signature algorithm, the TBS bytes as received and the signature of `node`.
+fn signed_parts(node: &Node) -> Option<(ObjectIdentifier, &[u8], &[u8])> {
+    let certificate = &node.certificate;
+    // RFC 5280 §4.1.1.2: the unsigned outer algorithm must repeat the signed one.
+    if certificate.signature_algorithm() != certificate.tbs_certificate().signature() {
+        return None;
+    }
+    Some((
+        certificate.signature_algorithm().oid,
+        node.tbs.as_deref()?,
+        certificate.signature().as_bytes()?,
+    ))
+}
+
+/// A supported signature: the key it needs and the digest it signs.
+enum Scheme {
+    EcdsaP256Sha256,
+    RsaSha256,
+    RsaSha384,
 }
 
 fn verify_signed(
@@ -578,20 +608,20 @@ fn verify_signed(
     tbs: &[u8],
     signature: &[u8],
 ) -> bool {
-    let hash = Sha256::digest(tbs);
-    match key_kind(algorithm, spki) {
-        Some(KeyKind::EcP256) => {
-            verify_ecdsa(spki.subject_public_key.raw_bytes(), &hash, signature)
-        }
-        Some(KeyKind::Rsa) => spki
-            .to_der()
-            .is_ok_and(|der| verify_rsa(&der, &hash, signature)),
+    match scheme(algorithm, spki) {
+        Some(Scheme::EcdsaP256Sha256) => verify_ecdsa(
+            spki.subject_public_key.raw_bytes(),
+            &Sha256::digest(tbs),
+            signature,
+        ),
+        Some(Scheme::RsaSha256) => verify_rsa::<Sha256>(spki, tbs, signature),
+        Some(Scheme::RsaSha384) => verify_rsa::<Sha384>(spki, tbs, signature),
         None => false,
     }
 }
 
-/// The key kind, when the signature algorithm and the key are a supported matching pair.
-fn key_kind(algorithm: ObjectIdentifier, spki: &SubjectPublicKeyInfoOwned) -> Option<KeyKind> {
+/// The scheme, when the signature algorithm and the key are a supported matching pair.
+fn scheme(algorithm: ObjectIdentifier, spki: &SubjectPublicKeyInfoOwned) -> Option<Scheme> {
     let key = &spki.algorithm;
     match (algorithm, key.oid) {
         (ECDSA_WITH_SHA256, EC_PUBLIC_KEY) => {
@@ -600,9 +630,10 @@ fn key_kind(algorithm: ObjectIdentifier, spki: &SubjectPublicKeyInfoOwned) -> Op
                 .as_ref()?
                 .decode_as::<ObjectIdentifier>()
                 .ok()?;
-            (curve == PRIME256V1).then_some(KeyKind::EcP256)
+            (curve == PRIME256V1).then_some(Scheme::EcdsaP256Sha256)
         }
-        (SHA256_WITH_RSA_ENCRYPTION, RSA_ENCRYPTION) => Some(KeyKind::Rsa),
+        (SHA256_WITH_RSA_ENCRYPTION, RSA_ENCRYPTION) => Some(Scheme::RsaSha256),
+        (SHA384_WITH_RSA_ENCRYPTION, RSA_ENCRYPTION) => Some(Scheme::RsaSha384),
         _ => None,
     }
 }
@@ -617,14 +648,20 @@ fn verify_ecdsa(public_key: &[u8], hash: &[u8], signature: &[u8]) -> bool {
     key.verify_prehash(hash, &signature).is_ok()
 }
 
-fn verify_rsa(spki: &[u8], hash: &[u8], signature: &[u8]) -> bool {
-    let Ok(key) = rsa::pkcs1v15::VerifyingKey::<Sha256>::from_public_key_der(spki) else {
+fn verify_rsa<D>(spki: &SubjectPublicKeyInfoOwned, tbs: &[u8], signature: &[u8]) -> bool
+where
+    D: Digest + AssociatedOid,
+{
+    let Ok(der) = spki.to_der() else {
+        return false;
+    };
+    let Ok(key) = rsa::pkcs1v15::VerifyingKey::<D>::from_public_key_der(&der) else {
         return false;
     };
     let Ok(signature) = rsa::pkcs1v15::Signature::try_from(signature) else {
         return false;
     };
-    key.verify_prehash(hash, &signature).is_ok()
+    key.verify_prehash(&D::digest(tbs), &signature).is_ok()
 }
 
 /// The `tbsCertificate` of a DER certificate, as received.

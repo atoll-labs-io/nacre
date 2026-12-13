@@ -4,8 +4,8 @@
 //!
 //! [`Crl::from_der`] reads a DER CRL: issuer, `thisUpdate`, `nextUpdate` and the revoked
 //! serials with their date and reason. [`Crl::verify_signature`] checks it with its
-//! issuer's certificate, for ECDSA P-256 and RSA PKCS#1 v1.5 with SHA-256, over the
-//! `tbsCertList` bytes received, never a re-encoding. [`Crl::status`] says whether a
+//! issuer's certificate, for ECDSA P-256 with SHA-256 and RSA PKCS#1 v1.5 with SHA-256 or
+//! SHA-384, over the `tbsCertList` bytes received, never a re-encoding. [`Crl::status`] says whether a
 //! certificate is listed at a control date given by the caller, after refusing, each with
 //! its own [`Error`], a CRL from another issuer, a bad signature, an unsupported critical
 //! extension, a missing or passed `nextUpdate`.

@@ -9,7 +9,7 @@ Chaque attaque du jugement a son cas dans le corpus `crates/nacre-revocation/tes
 1. lecture du certificat (`Error::Certificate`) et du certificat émetteur (`Error::IssuerCertificate`) ;
 2. émetteur de la CRL différent de l'émetteur du certificat ou du sujet du certificat émetteur (`Error::WrongIssuer`) ;
 3. extension critique dans la CRL ou dans une de ses entrées (`Error::UnsupportedCriticalExtension`) ;
-4. signature : `signatureAlgorithm` différent de `tbsCertList.signature` (`Error::AlgorithmMismatch`), `keyUsage` de l'émetteur sans `cRLSign` (`Error::IssuerNotCrlSigner`), algorithme ou clé non pris en charge (`Error::UnsupportedAlgorithm`, `Error::AlgorithmMismatch`), signature fausse sur les octets reçus du `tbsCertList` (`Error::SignatureInvalid`) ;
+4. signature : `signatureAlgorithm` différent de `tbsCertList.signature` (`Error::AlgorithmMismatch`), `keyUsage` de l'émetteur sans `cRLSign` (`Error::IssuerNotCrlSigner`), algorithme ou clé non pris en charge (`Error::UnsupportedAlgorithm`, `Error::AlgorithmMismatch`) : seuls RSA PKCS#1 v1.5 avec SHA-256 ou SHA-384 et ECDSA P-256 avec SHA-256 sont vérifiés (s51), SHA-1 jamais (ADR-0032), signature fausse sur les octets reçus du `tbsCertList` (`Error::SignatureInvalid`) ;
 5. `nextUpdate` absent (`Error::MissingNextUpdate`) ou antérieur à la date de contrôle (`Error::Expired`) ;
 6. recherche du numéro de série : `Revoked` avec date et motif, ou `NotRevoked`.
 
@@ -52,7 +52,7 @@ Chaque attaque OCSP a son cas dans `crates/nacre-revocation/tests/corpus/ocsp-at
 2. recherche de la réponse simple dont le `CertID`, recalculé avec son propre condensé (SHA-1 ou SHA-256, sinon `Error::UnsupportedAlgorithm`), est celui du certificat (`Error::CertificateNotInResponse`) ;
 3. extension critique dans `responseExtensions` ou dans les `singleExtensions` de cette réponse (`Error::UnsupportedCriticalExtension`) ; `OcspResponse::status_ignoring_critical_extensions` saute ce seul contrôle, comme DSS : sous `nacre-validate`, `dss()` lit ainsi la réponse, `strict()` la refuse par `refuse_critical_ocsp_extensions` (s18, ADR-0031), et `status` refuse toujours ;
 4. répondeur : le `ResponderID` désigne l'émetteur (par nom, ou par le SHA-1 de sa clé) ; sinon un certificat de `certs` que le `ResponderID` désigne, émis sous le nom de l'émetteur, signé par sa clé sur les octets reçus du `tbsCertificate`, portant `id-kp-OCSPSigning` et valide à `producedAt` ; tout autre cas (`Error::UnauthorizedResponder`). `OcspResponse::delegated_responder` rend ce délégué, que `nacre-validate` juge en plus à la date de contrôle (s46, section « Jugement de la révocation ») ; sa propre révocation n'est toujours pas jugée ;
-5. signature sur les octets reçus du `tbsResponseData` avec la clé du répondeur (`Error::SignatureInvalid`, `Error::AlgorithmMismatch`, `Error::UnsupportedAlgorithm`) ;
+5. signature sur les octets reçus du `tbsResponseData` avec la clé du répondeur (`Error::SignatureInvalid`, `Error::AlgorithmMismatch`, `Error::UnsupportedAlgorithm`) : seuls RSA PKCS#1 v1.5 avec SHA-256 ou SHA-384 et ECDSA P-256 avec SHA-256 sont vérifiés, pour la réponse comme pour le certificat d'un délégué (s51), SHA-1 jamais (ADR-0032) ;
 6. `nextUpdate` antérieur à la date de contrôle (`Error::Expired`) ; un `thisUpdate` postérieur est accepté, comme pour une CRL ;
 7. `good` → `OcspStatus::Good`, `revoked` → `OcspStatus::Revoked` avec date et motif, `unknown` → `Error::UnknownCertificate`.
 
@@ -71,6 +71,7 @@ Deux contrôles restent hors de `status`, chacun là où l'information existe : 
 | Réponse sur un autre certificat : `CertID` d'un autre numéro de série, présentée pour la feuille | `other-serial.der` | `response_about_another_serial_is_rejected` | `Error::CertificateNotInResponse` | aucune |
 | Statut `unknown` : ne peut se lire ni « bon » ni « révoqué » | `unknown.der` | `unknown_status_is_rejected` | `Error::UnknownCertificate` | aucune |
 | Réponse non signée d'échec : `responseStatus` `tryLater`, sans `responseBytes` (RFC 6960 §2.3 : ces réponses ne sont pas signées) | `try-later.der` | `unsuccessful_response_status_is_rejected` | `Error::ResponseStatus(3)` | aucune |
+| Réponse signée en SHA-1 par l'émetteur : la réponse « bon » de l'AC RSA elle-même, signée `sha1WithRSAEncryption` ; les collisions à préfixe choisi sur SHA-1 sont praticables, une telle signature pourrait couvrir une réponse que l'AC n'a jamais signée | `ocsp-rsa/good-sha1.der` (avec `ocsp-rsa/ca.der`, `ocsp-rsa/leaf.der`) | `sha384_is_verified_and_sha1_is_refused` (`tests/rsa_signatures.rs`) | `Error::UnsupportedAlgorithm(1.2.840.113549.1.1.5)` | aucune |
 
 ### Source HTTP OCSP
 

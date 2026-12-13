@@ -35,6 +35,14 @@
 | `crates-nacre-validate-tests-corpus-attacks-isa-appended-revision` | (count) | 1 | 1 | = |  |
 | `crates-nacre-validate-tests-corpus-attacks-isa-no-xref` | `Signature1` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | = |  |
 | `crates-nacre-validate-tests-corpus-attacks-isa-no-xref` | (count) | 1 | 1 | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-page-added` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-page-added` | (count) | 1 | 1 | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-reason-redefined` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-reason-redefined` | (count) | 1 | 1 | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-reason-replaced` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-reason-replaced` | (count) | 1 | 1 | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-signature-moved` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `crates-nacre-validate-tests-corpus-attacks-isa-signature-moved` | (count) | 1 | 1 | = |  |
 | `crates-nacre-validate-tests-corpus-attacks-shadow-dss-page` | `Signature1` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | = |  |
 | `crates-nacre-validate-tests-corpus-attacks-shadow-dss-page` | (count) | 1 | 1 | = |  |
 | `crates-nacre-validate-tests-corpus-attacks-shadow-fill-late-definition` | `Certification` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineB | = |  |
@@ -156,6 +164,10 @@
 | `crates-nacre-pdf-tests-corpus-real-signed-twice-pyhanko` | (count) | 2 | 2 | = |  |
 | `crates-nacre-pdf-tests-corpus-real-word-hybrid` | (count) | 0 | 0 | = |  |
 | `crates-nacre-pdf-tests-corpus-real-word-pdfmaker-linearized` | (count) | 0 | 0 | = |  |
+| `conformance-corpus-foreign-public-patelle-decision-lta` | `Signature1` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | = |  |
+| `conformance-corpus-foreign-public-patelle-decision-lta` | (count) | 1 | 1 | = |  |
+| `conformance-corpus-foreign-public-pdf-signed-added-page` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `conformance-corpus-foreign-public-pdf-signed-added-page` | (count) | 1 | 1 | = |  |
 | `bench-l01-b` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
 | `bench-l01-b` | (count) | 1 | 1 | = |  |
 | `bench-l02-t` | `Signature1` | TOTAL_PASSED / PAdES BaselineT | TOTAL_PASSED / PAdES BaselineT | = |  |
@@ -240,13 +252,13 @@
 | `bench-c40-expired-b` | (count) | 1 | 1 | = |  |
 | `bench-c41-not-yet-valid-b` | `Signature1` | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES BaselineB | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES BaselineB | = |  |
 | `bench-c41-not-yet-valid-b` | (count) | 1 | 1 | = |  |
-| `bench-c42-ku-certsign-b` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
+| `bench-c42-ku-certsign-b` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | = |  |
 | `bench-c42-ku-certsign-b` | (count) | 1 | 1 | = |  |
-| `bench-c43-eku-serverauth-b` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
+| `bench-c43-eku-serverauth-b` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | = |  |
 | `bench-c43-eku-serverauth-b` | (count) | 1 | 1 | = |  |
-| `bench-c44-eku-clientauth-b` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
+| `bench-c44-eku-clientauth-b` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | = |  |
 | `bench-c44-eku-clientauth-b` | (count) | 1 | 1 | = |  |
-| `bench-c45-eku-emailprot-b` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
+| `bench-c45-eku-emailprot-b` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineB | = |  |
 | `bench-c45-eku-emailprot-b` | (count) | 1 | 1 | = |  |
 | `bench-n01-expired-revoked` | `Signature1` | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES BaselineB | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES BaselineB | = |  |
 | `bench-n01-expired-revoked` | (count) | 1 | 1 | = |  |
@@ -281,13 +293,13 @@
 | `bench-n12-pkcs7-st-no-m` | (count) | 1 | 1 | = |  |
 | `bench-n12b-pkcs7-st-m` | `Signature1` | TOTAL_PASSED / Pkcs7 BaselineB | TOTAL_PASSED / Pkcs7 BaselineB | = |  |
 | `bench-n12b-pkcs7-st-m` | (count) | 1 | 1 | = |  |
-| `bench-n13-docts-poe-revoked-after` | `Signature1` | TOTAL_PASSED / PAdES BaselineLt | TOTAL_PASSED / PAdES BaselineLt | = |  |
+| `bench-n13-docts-poe-revoked-after` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineLt | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineLt | = |  |
 | `bench-n13-docts-poe-revoked-after` | (count) | 1 | 1 | = |  |
 | `bench-n14-docts-bad-revoked-after` | `Signature1` | INDETERMINATE / REVOKED_NO_POE / PAdES BaselineLt | INDETERMINATE / REVOKED_NO_POE / PAdES BaselineLt | = |  |
 | `bench-n14-docts-bad-revoked-after` | (count) | 1 | 1 | = |  |
 | `bench-n15-revoked-before-docts` | `Signature1` | INDETERMINATE / REVOKED_NO_POE / PAdES BaselineLt | INDETERMINATE / REVOKED_NO_POE / PAdES BaselineLt | = |  |
 | `bench-n15-revoked-before-docts` | (count) | 1 | 1 | = |  |
-| `bench-n16-stale-crl-then-docts` | `Signature1` | TOTAL_PASSED / PAdES BaselineLta | TOTAL_PASSED / PAdES BaselineLta | = |  |
+| `bench-n16-stale-crl-then-docts` | `Signature1` | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineLta | INDETERMINATE / SIG_CONSTRAINTS_FAILURE / PAdES BaselineLta | = |  |
 | `bench-n16-stale-crl-then-docts` | (count) | 1 | 1 | = |  |
 | `bench-p01-no-m-no-data` | `Signature1` | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES ExtendedBes | INDETERMINATE / CERTIFICATE_CHAIN_GENERAL_FAILURE / PAdES ExtendedBes | = |  |
 | `bench-p01-no-m-no-data` | (count) | 1 | 1 | = |  |
@@ -509,5 +521,9 @@
 | `bench-u3-cutoff-response-critical` | (count) | 1 | 1 | = |  |
 | `bench-u3-cutoff-single-noncritical` | `Signature1` | TOTAL_PASSED / PAdES BaselineB | TOTAL_PASSED / PAdES BaselineB | = |  |
 | `bench-u3-cutoff-single-noncritical` | (count) | 1 | 1 | = |  |
+| `bench-m1-b-page-added` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `bench-m1-b-page-added` | (count) | 1 | 1 | = |  |
+| `bench-m2-b-reason-replaced` | `Signature1` | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | TOTAL_FAILED / FORMAT_FAILURE / PAdES BaselineB | = |  |
+| `bench-m2-b-reason-replaced` | (count) | 1 | 1 | = |  |
 
-257 cases, 0 differ from DSS under `dss()`.
+265 cases, 0 differ from DSS under `dss()`.
