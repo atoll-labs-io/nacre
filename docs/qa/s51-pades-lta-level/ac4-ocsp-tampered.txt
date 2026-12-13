@@ -1,0 +1,6 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ sh -c /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 ocsp sig-flipped-ocsp.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/leaf.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/ca.der; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 ocsp tbs-flipped-ocsp.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/leaf.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/ca.der
+ocsp status: Err(SignatureInvalid)
+ocsp parse error: Der(Error { kind: Value { tag: Tag(0x18: GeneralizedTime) }, position: Some(Length(107)) })
+# exit code: 0

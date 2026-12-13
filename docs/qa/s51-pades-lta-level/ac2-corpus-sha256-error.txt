@@ -1,0 +1,5 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/public/missing.pdf 2027-01-01
+cannot read /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/public/missing.pdf: No such file or directory (os error 2)
+# exit code: 2

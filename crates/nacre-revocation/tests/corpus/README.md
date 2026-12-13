@@ -186,6 +186,82 @@ openssl x509 -in $T/responder.pem -outform DER -out $OUT/responder.der
 rm -rf $T
 ```
 
+## `ocsp-rsa/`
+
+RSA signatures written by OpenSSL 4.1.1, all DER, by one throw-away RSA-2048 CA (s51).
+
+- `ca.der`: the CA, `CN=Nacre OpenSSL RSA OCSP fixture CA,O=Nacre tests,C=FR`, self-signed
+  in `sha256WithRSAEncryption`.
+- `leaf.der`: an RSA leaf issued by it, serial `3001`. Not revoked.
+- `good-sha384.der`, `good-sha1.der`: the CA's own answer `good` for `leaf.der`, signed
+  `sha384WithRSAEncryption` and `sha1WithRSAEncryption` (`-rmd`). Only SHA-384 verifies:
+  this crate verifies no SHA-1 signature (ADR-0032).
+- `ca-sha384.crl`: the CA's empty CRL, signed `sha384WithRSAEncryption`, `lastUpdate`
+  `Oct  1 00:00:00 2026 GMT`, `nextUpdate` `Oct  1 00:00:00 2036 GMT`.
+
+As in `ocsp-openssl/`, `openssl ocsp` stamps `thisUpdate` with the generation time, and the
+tests read the date from the response.
+
+Commands, run from this directory:
+
+```sh
+set -eu
+OUT=ocsp-rsa
+mkdir -p $OUT
+T=$(mktemp -d)
+cat > $T/ca.cnf <<'CNF'
+[ ca ]
+default_ca = fixture_ca
+[ fixture_ca ]
+dir = ${ENV::CA_DIR}
+new_certs_dir = $dir
+database = $dir/index
+serial = $dir/serial
+crlnumber = $dir/crlnumber
+certificate = $dir/ca.pem
+private_key = $dir/ca.key
+default_md = sha256
+policy = policy_any
+unique_subject = no
+[ policy_any ]
+commonName = supplied
+organizationName = optional
+countryName = optional
+[ v3_ca ]
+basicConstraints = critical, CA:true
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+[ v3_leaf ]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature, nonRepudiation
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+[ crl_ext ]
+authorityKeyIdentifier = keyid:always
+CNF
+mkdir $T/ca; : > $T/ca/index; echo 3000 > $T/ca/serial; echo 01 > $T/ca/crlnumber
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/ca/ca.key
+openssl req -new -key $T/ca/ca.key -subj "/CN=Nacre OpenSSL RSA OCSP fixture CA/O=Nacre tests/C=FR" -out $T/ca/ca.csr
+CA_DIR=$T/ca openssl ca -batch -notext -config $T/ca.cnf -selfsign -keyfile $T/ca/ca.key \
+  -extensions v3_ca -startdate 20260101000000Z -enddate 20360101000000Z \
+  -in $T/ca/ca.csr -out $T/ca/ca.pem
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/leaf.key
+openssl req -new -key $T/leaf.key -subj "/CN=Nacre OpenSSL RSA OCSP fixture leaf/O=Nacre tests/C=FR" -out $T/leaf.csr
+CA_DIR=$T/ca openssl ca -batch -notext -config $T/ca.cnf -extensions v3_leaf \
+  -startdate 20260101000000Z -enddate 20360101000000Z -in $T/leaf.csr -out $T/leaf.pem
+openssl ocsp -issuer $T/ca/ca.pem -cert $T/leaf.pem -no_nonce -reqout $T/request.der
+for md in sha384 sha1; do
+  openssl ocsp -index $T/ca/index -CA $T/ca/ca.pem -rsigner $T/ca/ca.pem -rkey $T/ca/ca.key \
+    -reqin $T/request.der -respout $OUT/good-$md.der -ndays 3650 -rmd $md
+done
+CA_DIR=$T/ca openssl ca -batch -config $T/ca.cnf -gencrl -crlexts crl_ext -md sha384 \
+  -crl_lastupdate 20261001000000Z -crl_nextupdate 20361001000000Z -out $T/ca.crl.pem
+openssl crl -in $T/ca.crl.pem -outform DER -out $OUT/ca-sha384.crl
+openssl x509 -in $T/ca/ca.pem -outform DER -out $OUT/ca.der
+openssl x509 -in $T/leaf.pem -outform DER -out $OUT/leaf.der
+rm -rf $T
+```
+
 ## `attacks/`
 
 One CRL per known attack, listed in `docs/security/attacks/revocation.md` and each rejected

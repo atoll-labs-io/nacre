@@ -110,3 +110,80 @@ Regenerate them from the repository root with:
 ```sh
 cargo run -p nacre-validate --example forge_chain_attacks -- crates/nacre-validate/tests/corpus
 ```
+
+## `rsa/`
+
+RSA-2048 certificates written by OpenSSL 4.1.1, all DER, read by `tests/rsa_signatures.rs`
+with `rsa/root-sha1.der` as trust anchor (s51, ADR-0032). The subjects are
+`O=Nacre tests,C=FR`, every certificate is valid from 2026-01-01 to 2036-01-01. No private
+key is kept: the keys are generated in a temporary directory and deleted once the files are
+written.
+
+- `root-sha1.der`: `CN=Nacre OpenSSL RSA SHA-1 root`, CA, self-signed in
+  `sha1WithRSAEncryption`.
+- `ca-sha384.der`: `CN=Nacre OpenSSL RSA SHA-384 CA`, CA, issued by the root in
+  `sha384WithRSAEncryption`.
+- `leaf-sha384.der`: `CN=Nacre OpenSSL RSA signer SHA-384`, issued by the CA in
+  `sha384WithRSAEncryption`. Its path verifies.
+- `leaf-sha1.der`: `CN=Nacre OpenSSL RSA signer SHA-1`, issued by the CA in
+  `sha1WithRSAEncryption`. Refused: SHA-1 counts only for a self-signature.
+
+Commands, run from this directory:
+
+```sh
+set -eu
+OUT=rsa
+mkdir -p $OUT
+T=$(mktemp -d)
+cat > $T/ca.cnf <<'CNF'
+[ ca ]
+default_ca = fixture_ca
+[ fixture_ca ]
+dir = ${ENV::CA_DIR}
+new_certs_dir = $dir
+database = $dir/index
+serial = $dir/serial
+certificate = $dir/ca.pem
+private_key = $dir/ca.key
+default_md = sha256
+policy = policy_any
+unique_subject = no
+[ policy_any ]
+commonName = supplied
+organizationName = optional
+countryName = optional
+[ v3_ca ]
+basicConstraints = critical, CA:true
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+[ v3_leaf ]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature, nonRepudiation
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+authorityInfoAccess = OCSP;URI:http://ocsp.example.test/
+CNF
+DATES="-startdate 20260101000000Z -enddate 20360101000000Z"
+issue() { # issuer-dir name subject extensions md
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/$2.key
+  openssl req -new -key $T/$2.key -subj "$3/O=Nacre tests/C=FR" -out $T/$2.csr
+  CA_DIR=$T/$1 openssl ca -batch -notext -config $T/ca.cnf -extensions $4 -md $5 $DATES \
+    -in $T/$2.csr -out $T/$2.pem
+}
+mkdir $T/root $T/ca
+: > $T/root/index; echo 4000 > $T/root/serial
+: > $T/ca/index; echo 5000 > $T/ca/serial
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/root/ca.key
+openssl req -new -key $T/root/ca.key -subj "/CN=Nacre OpenSSL RSA SHA-1 root/O=Nacre tests/C=FR" -out $T/root/ca.csr
+CA_DIR=$T/root openssl ca -batch -notext -config $T/ca.cnf -selfsign -keyfile $T/root/ca.key \
+  -extensions v3_ca -md sha1 $DATES -in $T/root/ca.csr -out $T/root/ca.pem
+issue root ca "/CN=Nacre OpenSSL RSA SHA-384 CA" v3_ca sha384
+cp $T/ca.pem $T/ca/ca.pem; cp $T/ca.key $T/ca/ca.key
+issue ca leaf-sha384 "/CN=Nacre OpenSSL RSA signer SHA-384" v3_leaf sha384
+issue ca leaf-sha1 "/CN=Nacre OpenSSL RSA signer SHA-1" v3_leaf sha1
+openssl x509 -in $T/root/ca.pem -outform DER -out $OUT/root-sha1.der
+openssl x509 -in $T/ca.pem -outform DER -out $OUT/ca-sha384.der
+openssl x509 -in $T/leaf-sha384.pem -outform DER -out $OUT/leaf-sha384.der
+openssl x509 -in $T/leaf-sha1.pem -outform DER -out $OUT/leaf-sha1.der
+rm -rf $T
+```

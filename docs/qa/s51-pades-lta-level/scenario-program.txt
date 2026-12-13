@@ -1,0 +1,141 @@
+# QA scratch program (Rust), built against the copy of the worktree; Cargo.toml then src/main.rs
+[package]
+name = "qa-s51"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nacre-validate = { path = "../src/crates/nacre-validate" }
+nacre-revocation = { path = "../src/crates/nacre-revocation" }
+nacre-core = { path = "../src/crates/nacre-core" }
+der = { version = "0.8", features = ["alloc", "pem"] }
+
+// QA scratch program for s51: calls the public interface of nacre-validate and
+// nacre-revocation the way an application such as Patelle would.
+use std::time::SystemTime;
+
+use der::DateTime;
+use nacre_revocation::{Crl, OcspResponse};
+use nacre_validate::{TrustAnchors, ValidationPolicy, build_chain, validate_with_policy};
+
+fn read(path: &str) -> Vec<u8> {
+    match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("cannot read {path}: {e}");
+            std::process::exit(2)
+        }
+    }
+}
+
+fn cert(path: &str) -> Vec<u8> {
+    let bytes = read(path);
+    if bytes.starts_with(b"-----") {
+        match der::pem::decode_vec(&bytes) {
+            Ok((_, der)) => der,
+            Err(e) => {
+                eprintln!("bad PEM {path}: {e}");
+                std::process::exit(2)
+            }
+        }
+    } else {
+        bytes
+    }
+}
+
+fn date(s: &str) -> SystemTime {
+    if s == "now" {
+        return SystemTime::now();
+    }
+    let p: Vec<u16> = s.split('-').map(|x| x.parse().unwrap_or(0)).collect();
+    DateTime::new(p[0], p[1] as u8, p[2] as u8, 0, 0, 0)
+        .expect("date")
+        .to_system_time()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        // validate <pdf> <date|now> <anchor>...
+        Some("validate") => {
+            let pdf = read(&args[2]);
+            let at = date(&args[3]);
+            let ders: Vec<Vec<u8>> = args[4..].iter().map(|p| cert(p)).collect();
+            let anchors = match TrustAnchors::from_certificates(ders.iter().map(Vec::as_slice)) {
+                Ok(a) => a,
+                Err(e) => {
+                    println!("anchors refused: {e:?}");
+                    std::process::exit(1)
+                }
+            };
+            for (name, policy) in [("strict", ValidationPolicy::strict()), ("dss", ValidationPolicy::dss())] {
+                match validate_with_policy(&pdf, &anchors, at, None, &policy) {
+                    Ok(results) => {
+                        println!("[{name}] signatures: {}", results.len());
+                        for (i, r) in results.iter().enumerate() {
+                            println!(
+                                "[{name}] #{i} indication={:?} level={:?} chain={} defect={:?}",
+                                r.report.indication(),
+                                r.report.level(),
+                                if r.chain.is_some() { "built" } else { "none" },
+                                r.defect
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        println!("[{name}] error: {e:?} kind={:?}", e.kind());
+                    }
+                }
+            }
+        }
+        // chain <leaf> <anchor> <intermediate>...
+        Some("chain") => {
+            let leaf = cert(&args[2]);
+            let anchor = cert(&args[3]);
+            let inter: Vec<Vec<u8>> = args[4..].iter().map(|p| cert(p)).collect();
+            let anchors = TrustAnchors::from_certificates([anchor.as_slice()]).expect("anchor");
+            let at = date("2027-01-01");
+            match build_chain(&leaf, &inter.iter().map(Vec::as_slice).collect::<Vec<_>>(), &anchors, at) {
+                Ok(path) => println!("chain built: {} certificates", path.certificates.len()),
+                Err(e) => println!("chain refused: {e:?}"),
+            }
+        }
+        // ocsp <response> <leaf> <issuer>
+        Some("ocsp") => {
+            let resp = read(&args[2]);
+            let (leaf, issuer) = (cert(&args[3]), cert(&args[4]));
+            match OcspResponse::from_der(&resp) {
+                Ok(r) => {
+                    let at = r.this_update().expect("thisUpdate");
+                    println!("ocsp status: {:?}", r.status(&leaf, &issuer, at));
+                }
+                Err(e) => println!("ocsp parse error: {e:?}"),
+            }
+        }
+        // crl <crl> <leaf> <issuer>
+        Some("crl") => {
+            let c = read(&args[2]);
+            let (leaf, issuer) = (cert(&args[3]), cert(&args[4]));
+            match Crl::from_der(&c) {
+                Ok(c) => println!("crl status: {:?}", c.status(&leaf, &issuer, c.this_update())),
+                Err(e) => println!("crl parse error: {e:?}"),
+            }
+        }
+        _ => {
+            eprintln!("usage: validate|chain|ocsp|crl ...");
+            std::process::exit(2)
+        }
+    }
+}
+
+# transcript helper tx.sh
+#!/bin/sh
+# tx.sh <out> <cmd...>: run a command in $PWD, write a transcript (input, stdout+stderr, exit code)
+out=$1; shift
+{ echo "# cwd: $PWD"; echo "# stdin: (none)"; echo "\$ $*"; } > "$out"
+timeout 120 "$@" >> "$out" 2>&1; rc=$?
+echo "# exit code: $rc" >> "$out"
+cat "$out"

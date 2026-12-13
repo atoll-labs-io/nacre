@@ -1,0 +1,8 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ sh -c /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 ocsp trunc-ocsp.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/leaf.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/ca.der; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 ocsp flipped-ocsp.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/leaf.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/ca.der; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 chain /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-validate/tests/corpus/rsa/leaf-sha384.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-validate/tests/corpus/rsa/root-sha1.der flipped-ca.der; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 ocsp /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/good-sha384.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-revocation/tests/corpus/ocsp-rsa/leaf.der /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/crates/nacre-validate/tests/corpus/rsa/ca-sha384.der
+ocsp parse error: Der(Error { kind: Incomplete { expected_len: Length(201), actual_len: Length(200) }, position: Some(Length(200)) })
+ocsp status: Ok(Good)
+chain refused: NoPath
+ocsp status: Err(CertificateNotInResponse)
+# exit code: 0

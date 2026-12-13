@@ -1,0 +1,20 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src
+# stdin: (none)
+$ sh -c sha256sum conformance/corpus/foreign/public/patelle-decision-lta.pdf conformance/corpus/foreign/anchors/*.pem; echo "--- README rows:"; grep -o "\`[a-z0-9./-]*\.p[de][fm]\`.*\`[0-9a-f]\{64\}\`" conformance/corpus/foreign/README.md | sed -E "s/^(\`[^\`]*\`).*(\`[0-9a-f]{64}\`)$/\1 \2/"; echo "--- campaign report present:"; ls conformance/campaign/reports/ | grep patelle; grep -n patelle conformance/campaign/reports/campaign-dss.md conformance/campaign/reports/campaign-strict.md | head
+375d57fc72e037c2341abd7aa772444ff32f25fd3e9040f8bd2199e8e3dbb4da  conformance/corpus/foreign/public/patelle-decision-lta.pdf
+b52fae9cd8dcf49285f0337cd815deca13fedd31f653bf07f61579451517e18c  conformance/corpus/foreign/anchors/digicert-assured-id-root-ca.pem
+4a9d7488008f14f25b66ff1f319bce2ad4e9b95ae46bcf10a2b14a797d4a7531  conformance/corpus/foreign/anchors/nacre-test-signer.pem
+2e368debd3626ea9c5d94c582d80050a530b505aa77ba231eb13e4d208c36d67  conformance/corpus/foreign/anchors/ssl-com-root-rsa.pem
+--- README rows:
+`public/pdf-signed-added-page.pdf` `467573be2135cb83c17e450a1ea7992f087d79d4f18f5386509020901da7a2ec`
+`public/patelle-decision-lta.pdf` `375d57fc72e037c2341abd7aa772444ff32f25fd3e9040f8bd2199e8e3dbb4da`
+`nacre-test-signer.pem` `4a9d7488008f14f25b66ff1f319bce2ad4e9b95ae46bcf10a2b14a797d4a7531`
+`digicert-assured-id-root-ca.pem` `b52fae9cd8dcf49285f0337cd815deca13fedd31f653bf07f61579451517e18c`
+`ssl-com-root-rsa.pem` `2e368debd3626ea9c5d94c582d80050a530b505aa77ba231eb13e4d208c36d67`
+--- campaign report present:
+campaign-conformance-corpus-foreign-public-patelle-decision-lta.xml
+conformance/campaign/reports/campaign-dss.md:167:| `conformance-corpus-foreign-public-patelle-decision-lta` | `Signature1` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | = |  |
+conformance/campaign/reports/campaign-dss.md:168:| `conformance-corpus-foreign-public-patelle-decision-lta` | (count) | 1 | 1 | = |  |
+conformance/campaign/reports/campaign-strict.md:174:| `conformance-corpus-foreign-public-patelle-decision-lta` | `Signature1` | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND / PAdES BaselineLta | = |  |
+conformance/campaign/reports/campaign-strict.md:175:| `conformance-corpus-foreign-public-patelle-decision-lta` | (count) | 1 | 1 | = |  |
+# exit code: 0

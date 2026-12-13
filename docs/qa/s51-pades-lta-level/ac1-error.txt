@@ -1,0 +1,16 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ sh -c /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate truncated.pdf 2027-01-01 /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/*.pem; echo '---'; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate garbage.pdf 2027-01-01 /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/*.pem; echo '---'; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate tampered.pdf 2027-01-01 /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/*.pem; echo '---'; /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/public/patelle-decision-lta.pdf 2027-01-01 bad-anchor.pem
+[strict] error: Pdf(MissingStartxref) kind=InvalidInput
+[dss] error: Pdf(MissingStartxref) kind=InvalidInput
+---
+[strict] error: Pdf(MissingHeader) kind=InvalidInput
+[dss] error: Pdf(MissingHeader) kind=InvalidInput
+---
+[strict] signatures: 1
+[strict] #0 indication=TotalFailed level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=none defect=Some(Cms(MessageDigestMismatch))
+[dss] signatures: 1
+[dss] #0 indication=TotalFailed level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=none defect=Some(Cms(MessageDigestMismatch))
+---
+anchors refused: TrustAnchor(Error { kind: TagUnknown { byte: 0 }, position: Some(Length(1)) })
+# exit code: 1

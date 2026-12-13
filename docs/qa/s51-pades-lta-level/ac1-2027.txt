@@ -1,0 +1,8 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/public/patelle-decision-lta.pdf 2027-01-01 /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/nacre-test-signer.pem /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/digicert-assured-id-root-ca.pem /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/anchors/ssl-com-root-rsa.pem
+[strict] signatures: 1
+[strict] #0 indication=TotalPassed level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=built defect=None
+[dss] signatures: 1
+[dss] #0 indication=TotalPassed level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=built defect=None
+# exit code: 0

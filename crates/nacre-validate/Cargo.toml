@@ -16,6 +16,8 @@ nacre-cms = { path = "../nacre-cms", version = "0.1.0" }
 nacre-tsp = { path = "../nacre-tsp", version = "0.1.0" }
 nacre-revocation = { path = "../nacre-revocation", version = "0.1.0" }
 sha2 = "0.11"
+# SHA-1 only recognises a self-signature (ADR-0032).
+sha1 = "0.11"
 der = { version = "0.8", features = ["alloc"] }
 x509-cert = "0.3"
 spki = "0.8"

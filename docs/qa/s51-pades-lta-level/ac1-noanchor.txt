@@ -1,0 +1,8 @@
+# cwd: /tmp/polype-qa-s51-pades-lta-level.gmh0g1/run
+# stdin: (none)
+$ /tmp/polype-qa-s51-pades-lta-level.gmh0g1/target-scn/debug/qa-s51 validate /tmp/polype-qa-s51-pades-lta-level.gmh0g1/src/conformance/corpus/foreign/public/patelle-decision-lta.pdf 2027-01-01
+[strict] signatures: 1
+[strict] #0 indication=Indeterminate level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=none defect=None
+[dss] signatures: 1
+[dss] #0 indication=Indeterminate level=Some(SignatureLevel { form: PAdES, profile: BaselineLta }) chain=none defect=None
+# exit code: 0
