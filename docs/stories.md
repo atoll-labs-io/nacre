@@ -848,7 +848,7 @@ Point de sécurité trouvé par le spike de s19 le 2026-10-25 et porté à la pe
 **As** développeur Rust qui confronte Nacre à DSS **I want** que chaque écart trouvé par le spike de s19 sur les signatures publiques de DSS soit compris jusqu'à sa cause puis corrigé **so that** la validation s'améliore réellement et que s19 livre ses fichiers à 100 % sans en retirer aucun.
 
 - **Complexity**: 5
-- **Depends on**: s48-detect-later-modifications
+- **Depends on**: s48-detect-later-modifications, s52-judged-timestamps
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-validate/`, `crates/nacre-pdf/`, `crates/nacre-revocation/`, `docs/security/attacks/`, `conformance/corpus/foreign/`
 
@@ -876,3 +876,40 @@ Données personnelles (décision de la personne, 2026-10-26) : 20 des 30 fichier
 
 ### Notes for the agent
 Décidé par la personne le 2026-10-25 : `certified-dss.pdf` (données de test de DSS) porte dans `/Author` le nom d'une personne réelle, dans la partie signée, donc on ne peut pas l'anonymiser sans casser la signature. Après cette story, le lead réécrit l'historique (`git filter-repo`) pour retirer les deux anciens chemins ; le nouveau fichier prend donc un autre nom. pyHanko (installable en espace utilisateur) peut produire un document certifié RSA.
+
+## s51-pades-lta-level — Lire au niveau B-LTA, comme DSS, un PDF B-LTA signé par `nacre-pades` avec des horodatages publics
+**As** développeur d'une application qui vérifie ses propres signatures (Patelle) **I want** que `nacre-validate` rende le niveau `PAdES-BASELINE-LTA` sur un PDF B-LTA que DSS 6.5.1 lit à ce niveau **so that** le niveau affiché à l'utilisateur soit celui de l'outil de référence, et non un niveau T qui laisse croire que la preuve à long terme manque.
+
+- **Complexity**: 3
+- **Depends on**: s48-detect-later-modifications
+- **Surface**: `endpoint`
+- **Owns**: `crates/nacre-validate/`, `conformance/corpus/foreign/`, `conformance/campaign/`
+- **Corrige**: nacre#165 (`Issue tracker`) — `nacre-validate` rend `PAdES-BASELINE-T` là où DSS 6.5.1 rend `PAdES-BASELINE-LTA` sur les mêmes octets, les deux en `TOTAL_PASSED`.
+
+### Acceptance criteria
+- [ ] La recherche reproduit l'écart sur `decision-fictive.signed.pdf` (Patelle, branche `story/s03-verify-decision`, commit 8f3c54a, contenu fictif) : au rev 3793451, Nacre rend `PAdES-BASELINE-T`, DSS 6.5.1 `PAdES-BASELINE-LTA`. Elle prouve la cause dans Nacre et nomme la règle de DSS qui y répond.
+- [ ] Après correction, `nacre-validate` rend `TOTAL_PASSED` au niveau `PAdES-BASELINE-LTA` sur ce fichier, sous `strict()` comme sous `dss()` ; la correction suit l'ADR-0026 (règle de DSS sous les deux préréglages, interrupteur seulement si `strict()` deviendrait plus laxiste, choix alors soumis à la personne).
+- [ ] Le fichier entre dans `conformance/corpus/foreign/` avec sa source et son sha256 ; un test de conformité affirme le niveau exact que DSS rapporte, et un test hors banc affirme le même niveau sans DSS.
+- [ ] Un PDF auquel manque réellement une donnée de révocation d'une chaîne d'horodatage dans `/DSS` reste lu au niveau que DSS lui donne : la correction n'élargit pas la règle au-delà de celle de DSS.
+- [ ] La campagne reste à 0 écart sous `dss()` et 0 inexpliqué sous `strict()`.
+
+### Notes for the agent
+Trouvé par la story s03-verify-decision de Patelle le 2026-12-13 ; transformé en story par la personne le même jour. Patelle ne peut pas contourner (son ADR-0011) et attend un rev de Nacre qui corrige ceci et s52. Le fichier : certificat du `TestSigner` de Nacre comme signataire, horodatage de signature DigiCert (`http://timestamp.digicert.com`) dont le jeton remonte à « DigiCert Trusted Root G4 » cross-signé par « DigiCert Assured ID Root CA », `/DSS` avec OCSP et CRL, horodatage de document SSL.com (`http://ts.ssl.com`) ; ancres : le certificat du signataire, Assured ID Root CA et la racine SSL.com. Il est lisible en local dans `../patelle` (`git show story/s03-verify-decision:tests/fixtures/decision-fictive.signed.pdf`), sans rien modifier dans Patelle. Déjà écarté par l'issue : la politique (même niveau sous `strict()` et `dss()`), la source de révocation (hors ligne ou en ligne) et la date de contrôle (aujourd'hui ou 2027-01-01). Hypothèse non vérifiée de l'issue, à prouver ou réfuter : dans `crates/nacre-validate/src/level.rs`, `Structure::long_term` / `covered` jugerait une chaîne d'horodatage non couverte par `/DSS`, peut-être à cause du certificat G4 cross-signé. Si la cause est hors de `crates/nacre-validate/` (par exemple ce que `nacre-pades` écrit dans `/DSS`), s'arrêter et le dire. Distinct de la famille « niveau lu sur les horodatages » de s49, dont la cause est SHA-512.
+
+## s52-judged-timestamps — Exposer dans `SignatureValidation` les horodatages que le validateur a jugés
+**As** développeur d'une application qui affiche une vérification (Patelle) **I want** lire, pour chaque horodatage que `nacre-validate` a jugé, son genre, sa date, le chemin de certificats de son autorité et le verdict porté sur lui **so that** j'affiche les dates des jetons et l'échéance de renouvellement de l'horodatage d'archive à partir de ce que le validateur a jugé, sans relire les jetons moi-même.
+
+- **Complexity**: 3
+- **Depends on**: s51-pades-lta-level
+- **Surface**: `endpoint`
+- **Owns**: `crates/nacre-validate/`
+
+### Acceptance criteria
+- [ ] `SignatureValidation` expose la liste des horodatages jugés pour cette signature : son horodatage de signature et chaque horodatage de document qui la couvre, du plus ancien au plus récent. Chacun porte son genre (signature ou document), son `genTime`, le chemin de certificats de la TSA que le validateur a construit (au moins le certificat de la TSA, pour son `notAfter`) et le verdict du validateur sur ce jeton.
+- [ ] Sur un PDF B-LTA portant un horodatage de signature et un horodatage de document (le fichier de s51), la liste contient deux entrées dont le `genTime` et le certificat de TSA sont ceux du rapport de DSS 6.5.1 sur le même fichier (test de conformité).
+- [ ] Un jeton que le validateur refuse (empreinte fausse, chemin de TSA non construit) figure dans la liste avec son défaut et sans chemin, au lieu d'être omis ; une signature sans horodatage rend une liste vide.
+- [ ] Les données exposées sont celles du jugement, pas une seconde lecture : `best_signature_time` égale le `genTime` de l'entrée qui le fonde, et un test le vérifie.
+- [ ] L'API existante ne casse pas : aucun champ ni type public n'est renommé ou retiré, la documentation de la crate ne dit plus que les horodatages de document sont absents du résultat.
+
+### Notes for the agent
+Demandé par la recherche de la story s03 de Patelle (2026-12-08) ; son propriétaire a décidé le 2026-12-13 que la donnée vient de Nacre plutôt que d'une relecture des jetons par Patelle (nacre#164). Au rev 3793451, `SignatureValidation` (`crates/nacre-validate/src/report.rs`) n'expose que `report`, `chain` et `best_signature_time` ; les horodatages de document sont exclus du résultat (`crates/nacre-validate/src/lib.rs`), et le `genTime` et le chemin de TSA de chaque jeton ne vivent que dans la crate (`validate.rs`, `level.rs` en `pub(crate)`). Usage dans Patelle : `patelle verify` imprime les dates des deux jetons et l'échéance de renouvellement de l'horodatage d'archive (un an avant l'expiration du premier certificat de TSA à expirer dans le PDF). Réutiliser `CertificatePath` pour le chemin de la TSA plutôt qu'un nouveau type. Aucune erreur ni `Debug` ne porte autre chose que des données publiques du jeton (ADR-0012). Le jugement ne lit toujours pas l'horloge système. Fermer nacre#164 à la livraison.
