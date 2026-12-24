@@ -123,3 +123,12 @@ A decision the person took is not logged here: it is an ADR or a story.
 | 2026-10-26 | s49-dss-parity-4 | The person chose: DSS public files carrying a real name are used locally only; a fictitious forged case of the same shape is committed instead | 20 of the 30 files carry the same real name in their signed part |
 | 2026-10-26 | s48-detect-later-modifications | Fix runs 1 and 2 although the reviews allowed the ship | A fail-open path under `dss()` (an unreadable object skipped both checks), then its untested field half |
 | 2026-10-26 | s48-detect-later-modifications | Kept `MAX_PAIRS = 65 536` with "a bound reached counts as a change", documented as a deliberate deviation stricter than DSS | No real file reaches it; never laxer |
+| 2026-12-13 | s49-dss-parity-4 | Lane parked as the person chose: research and unvalidated plan committed on the local branch `story/s49-dss-parity-4` (d6caa45), worktree removed | Its `Owns` held s51 and s52; the plan waits for the person to narrow s49 anyway |
+| 2026-12-13 | — | Stories review not run again after the fixes; `Stories ready: no` stands | The later-id dependencies the person accepted (s49, s44, s47 → s52) would fail the same check again |
+| 2026-12-13 | — | Remote branch `framing/stories` deleted by a faulty script of the lead, pushed again at once; pull request #166 closed then reopened | A zsh variable named `path` emptied the SHA of the push; nothing else was touched |
+| 2026-12-13 | s51-pades-lta-level | Launched alone by id; s44 held back until s52 shipped | The person's order: Patelle first |
+| 2026-12-13 | s51-pades-lta-level | Plan approved without a human (`Plan validation: autonomous`); planner, implementer, qa and reviewer on `Model strong` (opus) | Complexity 4, above `Light up to: 2` |
+| 2026-12-13 | s51-pades-lta-level | Lane fast-forwarded to `main` after the framing that widened the story, instead of re-forked | The branch held no commit, only the uncommitted research |
+| 2026-12-13 | s52-judged-timestamps | Plan approved without a human; every subagent on `Model strong` (opus) | Complexity 3, above `Light up to: 2` |
+| 2026-12-13 | s52-judged-timestamps | Accepted `gen_time: Option<SystemTime>`: a token that does not verify gives no date | Reading the date of an unverified token would be the second parse criterion 4 forbids |
+| 2026-12-13 | s52-judged-timestamps | Shipped with the review's major open, no fix run | Ship allowed; the untested control-date rule predates the story; Patelle waits for the rev; filed as #173 to #176 |
