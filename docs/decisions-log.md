@@ -132,3 +132,6 @@ A decision the person took is not logged here: it is an ADR or a story.
 | 2026-12-13 | s52-judged-timestamps | Plan approved without a human; every subagent on `Model strong` (opus) | Complexity 3, above `Light up to: 2` |
 | 2026-12-13 | s52-judged-timestamps | Accepted `gen_time: Option<SystemTime>`: a token that does not verify gives no date | Reading the date of an unverified token would be the second parse criterion 4 forbids |
 | 2026-12-13 | s52-judged-timestamps | Shipped with the review's major open, no fix run | Ship allowed; the untested control-date rule predates the story; Patelle waits for the rev; filed as #173 to #176 |
+| 2026-12-26 | s53-separate-anchor-sets | Story written and landed on the owner's order, to be built before s44 | The owner chose to add two anchor sets and the revocation state of authorities to `nacre-validate` |
+| 2026-12-26 | s53-separate-anchor-sets | s44, s47 and s49 now depend on s53 | They share `crates/nacre-validate/`; same later-id pattern the owner accepted for s52 on 2026-12-13 |
+| 2026-12-26 | — | Stories review not run again after the fixes; `Stories ready: no` stands | Every finding new to s53 is fixed; what stays critical is what the owner accepted on 2026-12-13 |

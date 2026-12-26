@@ -758,7 +758,7 @@ Découpée de s18 le 2026-10-24 sur décision de la personne. Les formes et les 
 **As** développeur Rust qui n'active que les features dont il a besoin **I want** que la CI construise et teste chaque crate sous chaque combinaison de ses features **so that** une activation partielle ne casse jamais la compilation, ne perde aucun test et n'ajoute aucune dépendance cachée.
 
 - **Complexity**: 2
-- **Depends on**: s18-validate-level, s52-judged-timestamps
+- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets
 - **Surface**: `endpoint`
 - **Owns**: `.github/workflows/ci.yml`, `crates/*/Cargo.toml`
 
@@ -814,7 +814,7 @@ Découpée de s18 le 2026-10-24 sur décision de la personne, à partir du quatr
 **As** développeur Rust qui confronte Nacre à DSS **I want** que `nacre-pdf`, sur demande, retrouve une section de références croisées que `startxref` ou `/Prev` désigne mal, comme le fait DSS (PDFBox) **so that** la campagne reste à 100 % sur ces fichiers sans que `strict()` répare quoi que ce soit.
 
 - **Complexity**: 4
-- **Depends on**: s18-validate-level, s52-judged-timestamps
+- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-pdf/`, `crates/nacre-validate/`, `conformance/campaign/`
 
@@ -848,7 +848,7 @@ Point de sécurité trouvé par le spike de s19 le 2026-10-25 et porté à la pe
 **As** développeur Rust qui confronte Nacre à DSS **I want** que chaque écart trouvé par le spike de s19 sur les signatures publiques de DSS soit compris jusqu'à sa cause puis corrigé **so that** la validation s'améliore réellement et que s19 livre ses fichiers à 100 % sans en retirer aucun.
 
 - **Complexity**: 5
-- **Depends on**: s48-detect-later-modifications, s52-judged-timestamps
+- **Depends on**: s48-detect-later-modifications, s52-judged-timestamps, s53-separate-anchor-sets
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-validate/`, `crates/nacre-pdf/`, `crates/nacre-revocation/`, `docs/security/attacks/`, `conformance/corpus/foreign/`
 
@@ -913,3 +913,24 @@ Trouvé par la story s03-verify-decision de Patelle le 2026-12-13 ; transformé 
 
 ### Notes for the agent
 Demandé par la recherche de la story s03 de Patelle (2026-12-08) ; son propriétaire a décidé le 2026-12-13 que la donnée vient de Nacre plutôt que d'une relecture des jetons par Patelle (nacre#164). Au rev 3793451, `SignatureValidation` (`crates/nacre-validate/src/report.rs`) n'expose que `report`, `chain` et `best_signature_time` ; les horodatages de document sont exclus du résultat (`crates/nacre-validate/src/lib.rs`), et le `genTime` et le chemin de TSA de chaque jeton ne vivent que dans la crate (`validate.rs`, `level.rs` en `pub(crate)`). Usage dans Patelle : `patelle verify` imprime les dates des deux jetons et l'échéance de renouvellement de l'horodatage d'archive (un an avant l'expiration du premier certificat de TSA à expirer dans le PDF). Réutiliser `CertificatePath` pour le chemin de la TSA plutôt qu'un nouveau type. Le test de conformité lit lui-même, dans `crates/nacre-validate/tests/`, les horodatages du rapport détaillé de DSS ; il ne modifie pas `crates/nacre-conformance/`. Aucune erreur ni `Debug` ne porte autre chose que des données publiques du jeton (ADR-0012). Le jugement ne lit toujours pas l'horloge système. Fermer nacre#164 à la livraison.
+
+## s53-separate-anchor-sets — Juger le signataire et les autorités d'horodatage contre deux jeux d'ancres
+**As** développeur d'une application qui vérifie des signatures **I want** donner à `nacre-validate` un jeu d'ancres pour les signataires et un autre pour les autorités d'horodatage, et savoir si une autorité est déclarée révoquée **so that** chaque ancre ne vaille que pour le rôle pour lequel je l'ai approuvée.
+
+- **Complexity**: 4
+- **Depends on**: s42-tsa-freshness, s52-judged-timestamps
+- **Surface**: `endpoint`
+- **Owns**: `crates/nacre-validate/`, `docs/security/attacks/pades.md`
+
+### Acceptance criteria
+- [ ] Une fonction publique valide un PDF avec deux jeux d'ancres et une `ValidationPolicy` : le chemin du signataire se termine dans le premier, celui de chaque autorité d'horodatage dans le second ; aucun jeu ne sert pour l'autre rôle, sous `strict()` comme sous `dss()`.
+- [ ] Un signataire dont la racine n'est que dans le second jeu, ou un premier jeu vide, rend `INDETERMINATE` / `NO_CERTIFICATE_CHAIN_FOUND`.
+- [ ] Un horodatage dont l'autorité ne remonte qu'à une ancre du premier jeu, ou un second jeu vide : l'horodatage figure dans la liste avec pour défaut l'absence de chemin, il ne prouve aucune date, et le signataire est jugé comme sans horodatage.
+- [ ] Un signataire émis par une racine du premier jeu, horodaté par une autorité du second puis expiré, est jugé à la date que l'horodatage prouve : même verdict qu'avec un jeu unique qui contient les deux racines.
+- [ ] Les données de révocation du chemin du signataire ne sont pas acceptées au titre d'une ancre du second jeu, ni l'inverse.
+- [ ] Le niveau PAdES est celui qu'un jeu unique contenant l'union des deux donne sur le même fichier, et celui de DSS 6.5.1 configuré avec cette union (test de conformité sur le fichier de s51).
+- [ ] Chaque horodatage jugé porte l'état de révocation de son autorité, sans changer aucun verdict : « révoqué » dès qu'une donnée authentique, émise par qui en a le droit, déclare révoqué ou suspendu un certificat du chemin autre que l'ancre, sans condition de date, de fraîcheur ni d'expiration ; « non révoqué » si chacun de ces certificats a une donnée authentique et qu'aucune ne le déclare révoqué ; « pas de donnée » sinon, et pour un horodatage sans chemin.
+- [ ] Les fonctions existantes gardent leur signature et leurs résultats, et équivalent à donner le même jeu deux fois : les tests actuels de la crate passent sans être modifiés, et la campagne `corpus_differential` garde 0 écart nouveau.
+
+### Notes for the agent
+Risque principal : la date prouvée par les horodatages sert à juger le chemin du signataire dans le même appel ; chaque endroit qui lit les ancres (`validate.rs`, `level.rs`, `revocation.rs`, `chain.rs`) doit recevoir le bon jeu, sauf le niveau, structurel, qui reçoit l'union (ADR-0025, ADR-0032). Relever ces lectures une à une dans la recherche. Un essai jetable a montré que les deux jeux tiennent dans `validate.rs` et que les tests existants passent ; il ne couvrait pas l'état de révocation : si celui-ci demande de changer `crates/nacre-revocation/`, le signaler comme trou dans `Owns`. Les deux jeux sont une donnée de l'appelant, pas un interrupteur de `ValidationPolicy` : l'ADR-0026 ne s'applique donc pas. La forme de l'API (seconde fonction ou type qui porte les deux jeux) se tranche au plan ; les types publics ajoutés sont `#[non_exhaustive]`. Réutiliser la lecture de révocation existante, sans seconde lecture du jeton. Aucun code ne lit l'horloge système. Tests sur une PKI fictive. `docs/security/attacks/pades.md` et la documentation de la crate disent quand un jeu unique ne suffit pas ; ce texte part avec le code, pas avant.
