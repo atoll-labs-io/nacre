@@ -935,10 +935,10 @@ Demandé par la recherche de la story s03 de Patelle (2026-12-08) ; son proprié
 ### Notes for the agent
 Risque principal : la date prouvée par les horodatages sert à juger le chemin du signataire dans le même appel ; chaque endroit qui lit les ancres (`validate.rs`, `level.rs`, `revocation.rs`, `chain.rs`) doit recevoir le bon jeu, sauf le niveau, structurel, qui reçoit l'union (ADR-0025, ADR-0032). Relever ces lectures une à une dans la recherche. Un essai jetable a montré que les deux jeux tiennent dans `validate.rs` et que les tests existants passent ; il ne couvrait pas l'état de révocation : si celui-ci demande de changer `crates/nacre-revocation/`, le signaler comme trou dans `Owns`. Les deux jeux sont une donnée de l'appelant, pas un interrupteur de `ValidationPolicy` : l'ADR-0026 ne s'applique donc pas. La forme de l'API (seconde fonction ou type qui porte les deux jeux) se tranche au plan ; les types publics ajoutés sont `#[non_exhaustive]`. Réutiliser la lecture de révocation existante, sans seconde lecture du jeton. Aucun code ne lit l'horloge système. Tests sur une PKI fictive. `docs/security/attacks/pades.md` et la documentation de la crate disent quand un jeu unique ne suffit pas ; ce texte part avec le code, pas avant.
 
-## s54-unusable-revocation-data — Rendre « pas de donnée » quand une donnée de révocation authentique est inexploitable
-**As** développeur d'une application qui vérifie des signatures **I want** que l'état de révocation d'une autorité d'horodatage ne dise pas « non révoqué » quand une donnée authentique la concernant n'a pas pu être exploitée **so that** « non révoqué » veuille toujours dire que rien, dans ce qui a été lu, ne dit le contraire.
+## s54-unusable-revocation-data — Ne dire « non révoqué » d'une autorité que si une donnée le prouve pour tout son chemin
+**As** développeur d'une application qui vérifie des signatures **I want** que l'état de révocation d'une autorité d'horodatage tienne compte des données inexploitables et du certificat que j'ai moi-même listé comme ancre **so that** « non révoqué » veuille toujours dire que rien, dans ce qui a été lu, ne dit le contraire.
 
-- **Complexity**: 2
+- **Complexity**: 3
 - **Depends on**: s53-separate-anchor-sets
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-validate/`
@@ -947,9 +947,12 @@ Risque principal : la date prouvée par les horodatages sert à juger le chemin 
 - [ ] Une CRL signée par l'émetteur d'un certificat du chemin de l'autorité, mais sans `nextUpdate` ou portant une extension critique que Nacre ne traite pas, à côté d'une donnée saine et exploitable : `authority_revocation` vaut `NoData`, et non `NotRevoked`, sous `strict()` comme sous `dss()`.
 - [ ] Même résultat pour une réponse OCSP du bon émetteur que la politique appliquée refuse à cause d'une extension critique.
 - [ ] Une donnée exploitable qui déclare révoqué un certificat du chemin l'emporte : `Revoked`.
-- [ ] Une donnée inexploitable qui n'est pas signée par un émetteur habilité ne change rien : personne ne peut faire passer une autorité saine à `NoData` en ajoutant une donnée non authentique.
-- [ ] Aucun verdict, niveau, défaut ni `best_signature_time` ne change ; les tests existants passent sans être modifiés, sauf ceux qui fixent la limite documentée en s53, et la campagne garde 0 écart nouveau.
-- [ ] La documentation d'`AuthorityRevocation` ne présente plus ce cas comme une limite.
+- [ ] Quand l'ancre qui termine le chemin n'est pas autosignée (le certificat de l'autorité lui-même, ou un intermédiaire), son état compte aussi : `Revoked` si une donnée signée par son émetteur la déclare révoquée, y compris si la racine est également listée, avant comme après l'expiration ; `NoData` si son émetteur ou la donnée manque ; `NotRevoked` seulement si une donnée le dit pour chaque certificat du chemin, ancre comprise.
+- [ ] L'émetteur de cette ancre est cherché parmi les certificats du jeton, du CMS, du `/DSS` et des jeux d'ancres, et n'est retenu que si sa clé vérifie la signature de l'ancre ; il n'approuve rien d'autre.
+- [ ] Une ancre autosignée n'est pas jugée, comme aujourd'hui.
+- [ ] Une donnée qui n'est pas signée par un émetteur habilité ne change rien : personne ne peut changer l'état d'une autorité en ajoutant une donnée non authentique.
+- [ ] Aucun verdict, niveau, défaut, chemin ni `best_signature_time` ne change ; les tests existants passent sans être modifiés, sauf ceux qui fixent les deux limites de s53, et la campagne garde 0 écart nouveau.
+- [ ] La documentation d'`AuthorityRevocation` ne présente plus ces deux cas comme des limites.
 
 ### Notes for the agent
-Suite de la revue de s53, décidée par le propriétaire le 2026-12-27. Le critère de s53 promettait « révoqué » sans condition ; la crate documente depuis que les données inexploitables comptent comme absentes. `NoData` est la réponse prudente : l'appelant ne conclut rien. Vérifier la signature et l'habilitation de l'émetteur avant de tenir compte d'une donnée inexploitable. Ne pas chercher à lire le statut dans une donnée que Nacre refuse. Les entrées restent bornées comme en s53.
+Suite de la revue de s53, décidée par le propriétaire le 2026-12-27, puis élargie le même jour au certificat listé comme ancre : les deux cas portent sur le même état, dans `declared` (`revocation.rs`) et `build_path` (`chain.rs`). RFC 5280 ne juge pas une ancre ; seul l'état informatif change ici, jamais un verdict. `NoData` est la réponse prudente : l'appelant ne conclut rien. Vérifier la signature et l'habilitation de l'émetteur avant de tenir compte d'une donnée inexploitable, et ne pas chercher à y lire un statut. Les entrées restent bornées comme en s53 : une recherche d'émetteur ne multiplie pas les vérifications avec la taille du fichier. Les données apportées par un horodatage de document n'alimentent toujours que cet état.

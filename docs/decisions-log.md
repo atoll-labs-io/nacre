@@ -139,3 +139,4 @@ A decision the person took is not logged here: it is an ADR or a story.
 | 2026-12-27 | s53-separate-anchor-sets | Fix run 1: data carried by document timestamp tokens feeds the revocation state only, never a verdict | d-0001, fixed here by the person's choice; criterion 8 keeps existing results |
 | 2026-12-27 | — | Bench instability filed as #182 | Two sessions saw `campaign` stop before any comparison |
 | 2026-12-27 | s54-unusable-revocation-data | Written after d-0002; s44, s47 and s49 follow it; stories review not run again | The person chose to ship s53 and add a follow-up; one small story in the same crate, same order pattern as s53 |
+| 2026-12-27 | s54-unusable-revocation-data | Widened to the revocation of an anchor that is not self-signed, complexity 3, built next; stories review not run again | The person asked for this case to be handled in Nacre first; same state and same functions as s54, so one cycle instead of two |
