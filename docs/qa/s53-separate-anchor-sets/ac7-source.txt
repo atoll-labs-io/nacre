@@ -1,0 +1,31 @@
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/app (a downstream crate; path dependencies on a copy of the branch, tree 6917504b2eba3e9347b203748f5efb7a30f838bd)
+stdin: none
+Program: src/main.rs, quoted whole in ac1.txt
+$ qa-app ac7-source
+
+The document holds no data on the authority; a RevocationSource is given. House CRLs are in the document.
+  - source answers clean, judged 2026-10-23
+    strict(): TotalPassed/None level=Some(BaselineT) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - source answers clean, judged 2028-01-01, TSA expired
+    strict(): Indeterminate/Some(CertificateChainGeneralFailure) level=Some(BaselineT) defect=Some(Revocation(Missing { depth: 0 })) best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=NotRevoked path: none
+  - source answers revoked, judged 2026-10-23
+    strict(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Revoked { depth: 0, date: SystemTime { tv_sec: 1792670400, tv_nsec: 0 } })) authority_revocation=Revoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - source answers revoked, judged 2028-01-01, TSA expired
+    strict(): Indeterminate/Some(CertificateChainGeneralFailure) level=Some(BaselineT) defect=Some(Revocation(Missing { depth: 0 })) best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=Revoked path: none
+  - source fails, judged 2026-10-23
+    strict(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=TSA > CN=TSP CA > CN=TSP root
+  - source fails, judged 2028-01-01, TSA expired
+    strict(): Indeterminate/Some(CertificateChainGeneralFailure) level=Some(BaselineT) defect=Some(Revocation(Missing { depth: 0 })) best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=NoData path: none
+exit code: 0

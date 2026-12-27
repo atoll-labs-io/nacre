@@ -1,0 +1,77 @@
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/app (a downstream crate; path dependencies on a copy of the branch, tree 6917504b2eba3e9347b203748f5efb7a30f838bd)
+stdin: none
+Program: src/main.rs, quoted whole in ac1.txt
+$ qa-app ac7
+
+Path: TSA > TSP CA > TSP root (anchor). TSA valid 2026-01-01 to 2027-01-01
+  - every certificate covered, none revoked
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - no data at all
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=TSA > CN=TSP CA > CN=TSP root
+  - only the CA covered
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=TSA > CN=TSP CA > CN=TSP root
+  - only the TSA covered
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 1 })) authority_revocation=NoData path: CN=TSA > CN=TSP CA > CN=TSP root
+  - TSA revoked (before the stamp)
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Revoked { depth: 0, date: SystemTime { tv_sec: 1792652400, tv_nsec: 0 } })) authority_revocation=Revoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - TSA revoked after the stamp
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Revoked { depth: 0, date: SystemTime { tv_sec: 1792659600, tv_nsec: 0 } })) authority_revocation=Revoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - TSA on hold in a CRL out of date since February, clean in the current one
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=Revoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - TSP CA revoked, TSA without data
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=Revoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - only CRLs out of date since February, none revoked
+    strict(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+    dss():    TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - TSA revoked by a CRL signed with another CA's key
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=TSA > CN=TSP CA > CN=TSP root
+  - the anchor itself listed as revoked on its own CRL
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - judged 2028, TSA expired: revoked
+    strict(): Indeterminate/Some(CertificateChainGeneralFailure) level=Some(BaselineLt) defect=Some(Revocation(Missing { depth: 0 })) best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=Revoked path: none
+    dss():    TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=Revoked path: none
+  - judged 2028, TSA expired: not revoked
+    strict(): Indeterminate/Some(CertificateChainGeneralFailure) level=Some(BaselineLt) defect=Some(Revocation(Missing { depth: 0 })) best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=NotRevoked path: none
+    dss():    TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(Expired { depth: 0 })) authority_revocation=NotRevoked path: none
+Timestamps with no path
+  - TSA revoked, but its root is only among the signers
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(NoPath)) authority_revocation=NoData path: none
+  - TSA revoked, token over another imprint
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=none
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp none defect=Some(Token(ImprintMismatch)) authority_revocation=NoData path: none
+exit code: 0

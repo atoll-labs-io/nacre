@@ -1,0 +1,268 @@
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/app (a downstream crate; path dependencies on a copy of the branch, tree 6917504b2eba3e9347b203748f5efb7a30f838bd)
+stdin: none
+Program: src/main.rs, quoted whole in ac1.txt
+$ qa-app ac6 <copy>/conformance/corpus/foreign
+
+Forged B-LTA: roots given by configuration only
+  strict(): two sets Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+    union      Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+    swapped    Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+  dss(): two sets Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+    union      Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+    swapped    Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+Level with two sets against the level with their union, every pairing of these sets:
+  signers={none} authorities={none}: Some(BaselineT) = union
+  signers={none} authorities={House root}: Some(BaselineT) = union
+  signers={none} authorities={TSP root}: Some(BaselineT) = union
+  signers={none} authorities={both roots}: Some(BaselineLta) = union
+  signers={none} authorities={House CA}: Some(BaselineT) = union
+  signers={none} authorities={TSP CA}: Some(BaselineT) = union
+  signers={none} authorities={Unrelated root}: Some(BaselineT) = union
+  signers={House root} authorities={none}: Some(BaselineT) = union
+  signers={House root} authorities={House root}: Some(BaselineT) = union
+  signers={House root} authorities={TSP root}: Some(BaselineLta) = union
+  signers={House root} authorities={both roots}: Some(BaselineLta) = union
+  signers={House root} authorities={House CA}: Some(BaselineT) = union
+  signers={House root} authorities={TSP CA}: Some(BaselineT) = union
+  signers={House root} authorities={Unrelated root}: Some(BaselineT) = union
+  signers={TSP root} authorities={none}: Some(BaselineT) = union
+  signers={TSP root} authorities={House root}: Some(BaselineLta) = union
+  signers={TSP root} authorities={TSP root}: Some(BaselineT) = union
+  signers={TSP root} authorities={both roots}: Some(BaselineLta) = union
+  signers={TSP root} authorities={House CA}: Some(BaselineT) = union
+  signers={TSP root} authorities={TSP CA}: Some(BaselineT) = union
+  signers={TSP root} authorities={Unrelated root}: Some(BaselineT) = union
+  signers={both roots} authorities={none}: Some(BaselineLta) = union
+  signers={both roots} authorities={House root}: Some(BaselineLta) = union
+  signers={both roots} authorities={TSP root}: Some(BaselineLta) = union
+  signers={both roots} authorities={both roots}: Some(BaselineLta) = union
+  signers={both roots} authorities={House CA}: Some(BaselineLta) = union
+  signers={both roots} authorities={TSP CA}: Some(BaselineLta) = union
+  signers={both roots} authorities={Unrelated root}: Some(BaselineLta) = union
+  signers={House CA} authorities={none}: Some(BaselineT) = union
+  signers={House CA} authorities={House root}: Some(BaselineT) = union
+  signers={House CA} authorities={TSP root}: Some(BaselineT) = union
+  signers={House CA} authorities={both roots}: Some(BaselineLta) = union
+  signers={House CA} authorities={House CA}: Some(BaselineT) = union
+  signers={House CA} authorities={TSP CA}: Some(BaselineT) = union
+  signers={House CA} authorities={Unrelated root}: Some(BaselineT) = union
+  signers={TSP CA} authorities={none}: Some(BaselineT) = union
+  signers={TSP CA} authorities={House root}: Some(BaselineT) = union
+  signers={TSP CA} authorities={TSP root}: Some(BaselineT) = union
+  signers={TSP CA} authorities={both roots}: Some(BaselineLta) = union
+  signers={TSP CA} authorities={House CA}: Some(BaselineT) = union
+  signers={TSP CA} authorities={TSP CA}: Some(BaselineT) = union
+  signers={TSP CA} authorities={Unrelated root}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={none}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={House root}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={TSP root}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={both roots}: Some(BaselineLta) = union
+  signers={Unrelated root} authorities={House CA}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={TSP CA}: Some(BaselineT) = union
+  signers={Unrelated root} authorities={Unrelated root}: Some(BaselineT) = union
+Public B-LTA file of s51, judged at the present time
+  - two sets
+    strict(): TotalPassed/None level=Some(BaselineLta) defect=None best_time=none
+      signer path: CN=Nacre test signer
+      Signature timestamp 2026-12-13T09:12:48Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NotRevoked path: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1 > CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1 > CN=DigiCert Trusted Root G4 > CN=DigiCert Assured ID Root CA
+      Document timestamp 2026-12-13T09:12:49Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=SSL.com Timestamping Unit 2026 E1 > CN=SSL.com Timestamping Issuing RSA CA 2 > CN=SSL.com Root Certification Authority RSA
+    dss():    TotalPassed/None level=Some(BaselineLta) defect=None best_time=2026-12-13T09:12:48Z
+      signer path: CN=Nacre test signer
+      Signature timestamp 2026-12-13T09:12:48Z defect=None authority_revocation=NotRevoked path: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1 > CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1 > CN=DigiCert Trusted Root G4 > CN=DigiCert Assured ID Root CA
+      Document timestamp 2026-12-13T09:12:49Z defect=Some(Revocation(Missing { depth: 0 })) authority_revocation=NoData path: CN=SSL.com Timestamping Unit 2026 E1 > CN=SSL.com Timestamping Issuing RSA CA 2 > CN=SSL.com Root Certification Authority RSA
+  - strict(): union: Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+  - dss(): union: Some(SignatureLevel { form: PAdES, profile: BaselineLta })
+exit code: 0
+
+===== DSS 6.5.1, configured with the union of the two sets =====
+The bench of conformance/compose.yaml, started for this QA from the copy. Its keystore anchors.p12 was replaced by one holding the file's signer certificate, DigiCert Assured ID Root CA and SSL.com Root Certification Authority RSA, then DSS restarted.
+POST http://127.0.0.1:18080/services/rest/validation/validateSignature
+Body: {"signedDocument":{"bytes":"<base64 of <public B-LTA file of s51>.pdf>","name":"lta.pdf"}}
+HTTP 200
+Response, SimpleReport.signatureOrTimestampOrEvidenceRecord (the rest is left out):
+[
+ {
+  "Signature": {
+   "SigningTime": "2026-12-13T09:12:48Z",
+   "BestSignatureTime": "2026-12-13T09:12:48Z",
+   "SignedBy": "Nacre test signer",
+   "SignatureLevel": {
+    "value": "N/A",
+    "description": "Not applicable"
+   },
+   "SignatureScope": [
+    {
+     "value": "The document ByteRange : [0, 919, 35419, 577]",
+     "Id": "D-79A8EF2357344C2A2E5C04BD2F78F14B16A63C93A6A99F078548749D6C5B6F2B",
+     "name": "Partial PDF",
+     "scope": "PARTIAL"
+    }
+   ],
+   "Timestamps": {
+    "Timestamp": [
+     {
+      "ProductionTime": "2026-12-13T09:12:48Z",
+      "ProducedBy": "DigiCert SHA256 RSA4096 Timestamp Responder 2026 1",
+      "TimestampLevel": {
+       "value": "N/A",
+       "description": "Not applicable"
+      },
+      "TimestampScope": null,
+      "EvidenceRecords": null,
+      "Filename": null,
+      "CertificateChain": {
+       "Certificate": [
+        {
+         "QualifiedName": "DigiCert SHA256 RSA4096 Timestamp Responder 2026 1",
+         "TrustAnchors": null,
+         "Id": "C-2DA09DA7F4131F9FE72DB6C5E6E9C9656755AF043F1EA742CC0D2120E141EBFC",
+         "trusted": null,
+         "sunsetDate": null
+        },
+        {
+         "QualifiedName": "DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1",
+         "TrustAnchors": null,
+         "Id": "C-CA0B1554ECD901EA19DCAD8749E9F2648C8D6DFCEA1ADD9D2C2109415BB82CCD",
+         "trusted": null,
+         "sunsetDate": null
+        },
+        {
+         "QualifiedName": "DigiCert Trusted Root G4",
+         "TrustAnchors": null,
+         "Id": "C-33846B545A49C9BE4903C60E01713C1BD4E4EF31EA65CD95D69E62794F30B941",
+         "trusted": null,
+         "sunsetDate": null
+        },
+        {
+         "QualifiedName": "DigiCert Assured ID Root CA",
+         "TrustAnchors": null,
+         "Id": "C-3E9099B5015E8F486C00BCEA9D111EE721FABA355A89BCF1DF69561E3DC6325C",
+         "trusted": true,
+         "sunsetDate": null
+        }
+       ]
+      },
+      "Indication": "PASSED",
+      "SubIndication": null,
+      "AdESValidationDetails": null,
+      "QualificationDetails": {
+       "Error": [
+        {
+         "value": "Unable to build a certificate chain up to a trusted list!",
+         "Key": "QUAL_CERT_TRUSTED_LIST_REACHED_ANS"
+        }
+       ],
+       "Warning": [],
+       "Info": []
+      },
+      "ExtensionPeriodMin": null,
+      "ExtensionPeriodMax": null,
+      "Id": "T-05AC90849BCD92CD38F75C9056C6E12AF42C3201A3082006D45F89C7E92B0E6A"
+     },
+     {
+      "ProductionTime": "2026-12-13T09:12:49Z",
+      "ProducedBy": "SSL.com Timestamping Unit 2026 E1",
+      "TimestampLevel": {
+       "value": "N/A",
+       "description": "Not applicable"
+      },
+      "TimestampScope": [
+       {
+        "value": "The document ByteRange : [0, 45460, 78230, 512]",
+        "Id": "D-253783F76BC32E60408FBF3CCA324A6CAC2AB5E73A460046E18DB2609084F1CF",
+        "name": "Full PDF",
+        "scope": "FULL"
+       }
+      ],
+      "EvidenceRecords": null,
+      "Filename": null,
+      "CertificateChain": {
+       "Certificate": [
+        {
+         "QualifiedName": "SSL.com Timestamping Unit 2026 E1",
+         "TrustAnchors": null,
+         "Id": "C-574FEA17AAFA5E7C6A2B9B08C998B1735E450B3873CA44E6A24CA0930E63F3B0",
+         "trusted": null,
+         "sunsetDate": null
+        },
+        {
+         "QualifiedName": "SSL.com Timestamping Issuing RSA CA 2",
+         "TrustAnchors": null,
+         "Id": "C-A06CEE4E0F3F70E5307DB186EAB839D5BCCE91BB65C9077099DCE31C16BFA5AD",
+         "trusted": null,
+         "sunsetDate": null
+        },
+        {
+         "QualifiedName": "SSL.com Root Certification Authority RSA",
+         "TrustAnchors": null,
+         "Id": "C-85666A562EE0BE5CE925C1D8890A6F76A87EC16D4D7D5F29EA7419CF20123B69",
+         "trusted": true,
+         "sunsetDate": null
+        }
+       ]
+      },
+      "Indication": "PASSED",
+      "SubIndication": null,
+      "AdESValidationDetails": null,
+      "QualificationDetails": {
+       "Error": [
+        {
+         "value": "Unable to build a certificate chain up to a trusted list!",
+         "Key": "QUAL_CERT_TRUSTED_LIST_REACHED_ANS"
+        }
+       ],
+       "Warning": [],
+       "Info": []
+      },
+      "ExtensionPeriodMin": null,
+      "ExtensionPeriodMax": null,
+      "Id": "T-CE51214E36301A173A91247AF9E96A837E1FBEAEABBD7DC35CA8B28654117192"
+     }
+    ]
+   },
+   "EvidenceRecords": null,
+   "Filename": null,
+   "CertificateChain": {
+    "Certificate": [
+     {
+      "QualifiedName": "Nacre test signer",
+      "TrustAnchors": null,
+      "Id": "C-94EB1456B20BCA3DFB853D04BF06B7215722908449E009E270710A364FB04E7E",
+      "trusted": true,
+      "sunsetDate": null
+     }
+    ]
+   },
+   "Indication": "TOTAL_PASSED",
+   "SubIndication": null,
+   "AdESValidationDetails": null,
+   "QualificationDetails": {
+    "Error": [
+     {
+      "value": "Unable to build a certificate chain up to a trusted list!",
+      "Key": "QUAL_CERT_TRUSTED_LIST_REACHED_ANS"
+     }
+    ],
+    "Warning": [],
+    "Info": []
+   },
+   "ExtensionPeriodMin": "2027-08-27T15:20:45Z",
+   "ExtensionPeriodMax": "2037-11-04T23:59:59Z",
+   "Id": "S-3E33645F9CD91C9775431BFA10F9E418E96DC07FC7DE848981F5050F4393BB70",
+   "CounterSignature": null,
+   "ParentId": null,
+   "SignatureFormat": "PAdES-BASELINE-LTA"
+  }
+ }
+]
+
+===== Conformance test of the branch, same bench with its own test root =====
+$ cargo test -p nacre-validate --all-features --test anchor_sets -- --ignored
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.06s
+     Running tests/anchor_sets.rs (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/target-o1/debug/deps/anchor_sets-914a80b03d6f75d4)
+
+running 1 test
+test public_lta_file_has_the_dss_level_with_two_sets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.09s
+

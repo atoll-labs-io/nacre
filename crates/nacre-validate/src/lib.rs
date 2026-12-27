@@ -80,6 +80,13 @@
 //! [`ValidationPolicy::strict`], every switch on. [`validate_with_policy`] takes the
 //! policy; [`ValidationPolicy::dss`] turns every switch off to give DSS's verdict, and
 //! reopens the attacks its documentation names.
+//!
+//! These functions take one set of anchors, trusted for signers and timestamp authorities
+//! alike. One set is not enough as soon as an anchor trusted for one role is not trusted for
+//! the other: [`validate_with_anchor_sets`] takes an [`AnchorSets`], one set per role, and
+//! only the level reads both. Under every entry point,
+//! [`JudgedTimestamp::authority_revocation`] says what revocation data declares of each
+//! timestamp authority, whatever the dates; it changes no verdict.
 
 mod chain;
 mod date;
@@ -92,15 +99,16 @@ mod revisions;
 mod revocation;
 mod validate;
 
-pub use chain::{CertificatePath, ChainDefect, TrustAnchors, build_chain};
+pub use chain::{AnchorSets, CertificatePath, ChainDefect, TrustAnchors, build_chain};
 pub use error::Error;
 pub use nacre_pdf::ObjectId;
 pub use policy::ValidationPolicy;
 pub use report::{
-    AllowedChange, Defect, JudgedTimestamp, LaterRevision, RevisionVerdict, SignatureValidation,
-    TimestampDefect, TimestampKind,
+    AllowedChange, AuthorityRevocation, Defect, JudgedTimestamp, LaterRevision, RevisionVerdict,
+    SignatureValidation, TimestampDefect, TimestampKind,
 };
 pub use revocation::RevocationDefect;
 pub use validate::{
-    validate, validate_with_anchors, validate_with_policy, validate_with_revocation,
+    validate, validate_with_anchor_sets, validate_with_anchors, validate_with_policy,
+    validate_with_revocation,
 };

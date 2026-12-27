@@ -1,0 +1,123 @@
+1. Before and after
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/ac8; stdin: none
+before = nacre-validate as on main (its package version set to 0.0.1 so that both can be linked), after = as on the branch. No other crate differs.
+$ qa-ac8 <127 PDFs: 84 of crates/, 2 of conformance/corpus/, 41 of the scenarios of ac1 to ac7> <5 anchors, DER>
+127 PDFs, 5 anchors, 2032 comparisons, 2032 identical, 0 different; 440 judged timestamps and 159 TotalPassed among the results compared
+exit code: 0
+
+===== src/main.rs =====
+// The same calling code, compiled against nacre-validate as on `main` (before) and as on the
+// story branch (after): the four existing functions, on every PDF given. The Debug text of the
+// whole result is compared once the new field `authority_revocation` is taken out.
+use std::time::{Duration, SystemTime};
+macro_rules! run { ($krate:ident, $pdf:expr, $anchors:expr, $at:expr) => {{
+    let ders: &[Vec<u8>] = $anchors;
+    let a = $krate::TrustAnchors::from_certificates(ders.iter().map(Vec::as_slice)).unwrap();
+    let none = $krate::TrustAnchors::default();
+    vec![
+        format!("{:?}", $krate::validate($pdf)),
+        format!("{:?}", $krate::validate_with_anchors($pdf, &a, $at)),
+        format!("{:?}", $krate::validate_with_revocation($pdf, &a, $at, None)),
+        format!("{:?}", $krate::validate_with_policy($pdf, &a, $at, None, &$krate::ValidationPolicy::strict())),
+        format!("{:?}", $krate::validate_with_policy($pdf, &a, $at, None, &$krate::ValidationPolicy::dss())),
+        format!("{:?}", $krate::validate_with_policy($pdf, &none, $at, None, &$krate::ValidationPolicy::dss())),
+    ]
+}}; }
+fn strip(s: &str) -> String { let mut s = s.to_string(); for v in ["NotRevoked", "Revoked", "NoData"] { s = s.replace(&format!(", authority_revocation: {v}"), ""); } s }
+fn main() {
+    let (mut anchors, mut pdfs) = (vec![], vec![]);
+    for a in std::env::args().skip(1) { let b = std::fs::read(&a).unwrap(); if a.ends_with(".pdf") { pdfs.push((a, b)) } else { anchors.push(b) } }
+    let (mut n, mut same, mut stamps, mut passed) = (0, 0, 0, 0);
+    for (name, pdf) in &pdfs {
+        for secs in [1_792_713_600u64, 1_830_297_600] { // 2026-10-23, 2028-01-01
+            let at = SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+            let (b, a) = (run!(before, pdf, &anchors, at), run!(after, pdf, &anchors, at));
+            for (i, (b, a)) in b.iter().zip(&a).enumerate() {
+                n += 1; stamps += a.matches("authority_revocation").count(); passed += a.matches("TotalPassed").count();
+                if *b == strip(a) { same += 1 } else { println!("DIFFERS {name} call {i}\n  before {b}\n  after  {a}") }
+            }
+            // One set given twice equals the one-set function.
+            let t = after::TrustAnchors::from_certificates(anchors.iter().map(Vec::as_slice)).unwrap();
+            let mut s = after::AnchorSets::default(); s.signers = t.clone(); s.timestamp_authorities = t.clone();
+            for p in [after::ValidationPolicy::strict(), after::ValidationPolicy::dss()] {
+                n += 1;
+                if format!("{:?}", after::validate_with_anchor_sets(pdf, &s, at, None, &p)) == format!("{:?}", after::validate_with_policy(pdf, &t, at, None, &p)) { same += 1 } else { println!("DIFFERS {name}: one set given twice") }
+            }
+        }
+    }
+    println!("{} PDFs, {} anchors, {n} comparisons, {same} identical, {} different; {stamps} judged timestamps and {passed} TotalPassed among the results compared", pdfs.len(), anchors.len(), n - same);
+}
+
+2. Existing tests: files changed under crates/
+$ git diff --name-status main...story/s53-separate-anchor-sets -- crates
+M	crates/nacre-validate/src/chain.rs
+M	crates/nacre-validate/src/lib.rs
+M	crates/nacre-validate/src/report.rs
+M	crates/nacre-validate/src/revocation.rs
+M	crates/nacre-validate/src/validate.rs
+A	crates/nacre-validate/tests/anchor_sets.rs
+A	crates/nacre-validate/tests/authority_revocation.rs
+exit code: 0
+
+3. Campaign (corpus_differential) against the bench started for this QA, DSS 6.5.1 with its own test root
+$ CARGO_PROFILE_DEV_OPT_LEVEL=1 cargo test -p nacre-validate --all-features --test campaign -- --ignored   (first launch)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running tests/campaign.rs (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/target-o1/debug/deps/campaign-31f29df462f96c26)
+
+running 1 test
+test campaign ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 34.96s
+
+exit code: 0
+265 cases, 0 differ from DSS under `dss()`.
+265 cases, 94 explained by switches under `strict()`, 0 unexplained.
+
+4. New public types refuse a struct literal and an exhaustive match
+use nacre_validate::*;
+fn main() {
+    let _ = AnchorSets { signers: TrustAnchors::default(), timestamp_authorities: TrustAnchors::default() };
+}
+fn _state(s: AuthorityRevocation) -> u8 {
+    match s { AuthorityRevocation::Revoked => 0, AuthorityRevocation::NotRevoked => 1, AuthorityRevocation::NoData => 2 }
+}
+$ cargo build
+    Updating crates.io index
+     Locking 69 packages to highest Rust 1.99.0 compatible versions
+      Adding rsa v0.10.0-rc.19 (available: v0.10.0)
+   Compiling nacre-core v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-core)
+   Compiling x509-cert v0.3.2
+   Compiling nacre-pdf v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-pdf)
+   Compiling nacre-cms v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-cms)
+   Compiling nacre-revocation v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-revocation)
+   Compiling nacre-tsp v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-tsp)
+   Compiling nacre-validate v0.1.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-validate)
+   Compiling qa-ne v0.0.0 (/tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/ne)
+error[E0639]: cannot create non-exhaustive struct using struct expression
+ --> src/main.rs:3:13
+  |
+3 |     let _ = AnchorSets { signers: TrustAnchors::default(), timestamp_authorities: TrustAnchors::default() };
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0004]: non-exhaustive patterns: `_` not covered
+  --> src/main.rs:6:11
+   |
+ 6 |     match s { AuthorityRevocation::Revoked => 0, AuthorityRevocation::NotRevoked => 1, AuthorityRevocation::NoData => 2 }
+   |           ^ pattern `_` not covered
+   |
+note: `nacre_validate::AuthorityRevocation` defined here
+  --> /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/copy/crates/nacre-validate/src/report.rs:82:1
+   |
+82 | pub enum AuthorityRevocation {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: the matched value is of type `nacre_validate::AuthorityRevocation`
+   = note: `nacre_validate::AuthorityRevocation` is marked as non-exhaustive, so a wildcard `_` is necessary to match exhaustively
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+   |
+ 6 |     match s { AuthorityRevocation::Revoked => 0, AuthorityRevocation::NotRevoked => 1, AuthorityRevocation::NoData => 2, _ => todo!() }
+   |                                                                                                                        ++++++++++++++
+
+Some errors have detailed explanations: E0004, E0639.
+For more information about an error, try `rustc --explain E0004`.
+error: could not compile `qa-ne` (bin "qa-ne") due to 2 previous errors
+exit code: 101

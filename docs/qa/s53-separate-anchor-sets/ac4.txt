@@ -1,0 +1,19 @@
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/app (a downstream crate; path dependencies on a copy of the branch, tree 6917504b2eba3e9347b203748f5efb7a30f838bd)
+stdin: none
+Program: src/main.rs, quoted whole in ac1.txt
+$ qa-app ac4
+
+Signer expired 2026-10-22T12:00Z, stamped at 08:00 under TSP root; judged 2026-10-23
+  - two sets
+    strict() and dss(): TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+  - strict(): one set {House root, TSP root}: TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+    whole result identical to the two sets: true
+  - dss(): one set {House root, TSP root}: TotalPassed/None level=Some(BaselineLt) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+    whole result identical to the two sets: true
+exit code: 0

@@ -16,10 +16,11 @@ use crate::date::pdf_date;
 use crate::level::{DocumentTimestamp, Structure};
 use crate::modifications::changed_since;
 use crate::revisions::{Qualified, qualify};
-use crate::revocation::{FRESHNESS_TOLERANCE, RevocationPool, judge_path};
+use crate::revocation::{FRESHNESS_TOLERANCE, RevocationPool, declared, judge_path};
 use crate::{
-    CertificatePath, ChainDefect, Defect, Error, JudgedTimestamp, LaterRevision, RevisionVerdict,
-    SignatureValidation, TimestampDefect, TimestampKind, TrustAnchors, ValidationPolicy,
+    AnchorSets, AuthorityRevocation, CertificatePath, ChainDefect, Defect, Error, JudgedTimestamp,
+    LaterRevision, RevisionVerdict, SignatureValidation, TimestampDefect, TimestampKind,
+    TrustAnchors, ValidationPolicy,
 };
 
 /// Bounds the hashing one call may do to 64 times the largest accepted input (50 MB).
@@ -82,8 +83,8 @@ pub fn validate_with_anchors(
 /// The signer's path is built and judged (RFC 5280) at the best-signature-time from the
 /// certificates of the CMS and of the document's `/DSS` (`/Certs`, unfiltered streams
 /// only). Then each certificate of it below the anchor is judged against the CRLs of the
-/// CMS and of the timestamp tokens, the `/DSS` `/CRLs` and `/OCSPs`, and the one answer of
-/// `source` when given: of the data that verifies and was issued within the certificate's
+/// CMS and of the signature timestamp tokens, the `/DSS` `/CRLs` and `/OCSPs`, and the one
+/// answer of `source` when given: of the data that verifies and was issued within the certificate's
 /// validity, from its `notBefore` to its `notAfter`, the latest decides. Data issued after
 /// the `notAfter` is dropped under every policy, as DSS 6.5.1 does: a signer expired since,
 /// even one valid at the time a timestamp proves, then has no usable data. Under
@@ -108,7 +109,10 @@ pub fn validate_with_anchors(
 /// a defect gives [`Defect::Chain`] and its report.
 ///
 /// `source` is reached only for certificates of a path an anchor certifies, and its
-/// failures count as no answer. Nothing else here opens a connection or reads the clock.
+/// failures count as no answer. It is asked about every certificate below the anchor of a
+/// timestamp authority's path, even one out of its validity at `at`, for
+/// [`JudgedTimestamp::authority_revocation`], which changes no verdict. Nothing else
+/// here opens a connection or reads the clock.
 ///
 /// Every rule of [`ValidationPolicy::strict`] applies; [`validate_with_policy`] chooses.
 pub fn validate_with_revocation(
@@ -121,7 +125,9 @@ pub fn validate_with_revocation(
 }
 
 /// Validates as [`validate_with_revocation`] does, applying only the rules `policy` keeps
-/// on. [`ValidationPolicy::strict`] is what the other entry points apply;
+/// on. `anchors` serves both roles, signers and timestamp authorities;
+/// [`validate_with_anchor_sets`] takes one set for each.
+/// [`ValidationPolicy::strict`] is what the entry points without a policy apply;
 /// [`ValidationPolicy::dss`] gives the verdict DSS 6.5.1 gives and reopens the attacks its
 /// documentation names.
 ///
@@ -164,14 +170,62 @@ pub fn validate_with_policy(
     validate_with(pdf, anchors, at, source, policy, MAX_SIGNATURES)
 }
 
-fn validate_with(
+/// Validates as [`validate_with_policy`] does, each role judged against its own anchors: the
+/// signer's path ends in [`AnchorSets::signers`], the path of every timestamp authority, of a
+/// signature or document timestamp alike, in [`AnchorSets::timestamp_authorities`]. Neither
+/// set serves the other role; only the level, which is structural (ADR-0025), reads both.
+///
+/// A signer the first set does not certify ends `INDETERMINATE` /
+/// `NO_CERTIFICATE_CHAIN_FOUND`, its timestamps still judged. An authority the second set
+/// does not certify proves no time: its timestamp is listed with
+/// [`ChainDefect::NoPath`]. With both sets empty no timestamp is listed, as
+/// [`validate_with_policy`] does with no anchor.
+///
+/// As with every entry point, `source` is also asked about an authority out of its validity
+/// at `at`, for [`JudgedTimestamp::authority_revocation`], which changes no verdict.
+pub fn validate_with_anchor_sets(
     pdf: &[u8],
-    anchors: &TrustAnchors,
+    anchors: &AnchorSets,
+    at: SystemTime,
+    source: Option<&dyn RevocationSource>,
+    policy: &ValidationPolicy,
+) -> Result<Vec<SignatureValidation>, Error> {
+    let roles = Roles {
+        signers: &anchors.signers,
+        timestamp_authorities: &anchors.timestamp_authorities,
+        all: &anchors.union(),
+    };
+    validate_with(pdf, roles, at, source, policy, MAX_SIGNATURES)
+}
+
+/// The anchors each judgement reads.
+#[derive(Clone, Copy)]
+struct Roles<'a> {
+    signers: &'a TrustAnchors,
+    timestamp_authorities: &'a TrustAnchors,
+    /// Both, for the level alone, which is structural (ADR-0025).
+    all: &'a TrustAnchors,
+}
+
+impl<'a> From<&'a TrustAnchors> for Roles<'a> {
+    fn from(anchors: &'a TrustAnchors) -> Self {
+        Self {
+            signers: anchors,
+            timestamp_authorities: anchors,
+            all: anchors,
+        }
+    }
+}
+
+fn validate_with<'a>(
+    pdf: &[u8],
+    roles: impl Into<Roles<'a>>,
     at: SystemTime,
     source: Option<&dyn RevocationSource>,
     policy: &ValidationPolicy,
     max_signatures: usize,
 ) -> Result<Vec<SignatureValidation>, Error> {
+    let roles = roles.into();
     let mut options = ReadOptions::default();
     options.misplaced_xref = !policy.refuse_misplaced_xref;
     let (pdf, doc) = match Document::parse_with_options(pdf, &options) {
@@ -244,7 +298,7 @@ fn validate_with(
         None => Vec::new(),
     };
     let dss = Dss::read(&doc, pdf);
-    let structure = Structure::read(&doc, pdf, &options, anchors);
+    let structure = Structure::read(&doc, pdf, &options, roles.all);
     // Read once for every signature, and only when one is followed by a later revision.
     let last_objects = checked
         .iter()
@@ -315,7 +369,7 @@ fn validate_with(
                         .filter(|timestamp| end.is_some_and(|end| timestamp.end > end))
                         .collect();
                     let context = Context {
-                        anchors,
+                        roles,
                         at,
                         source,
                         dss: &dss,
@@ -338,9 +392,18 @@ struct Token<'a> {
     crls: Vec<Vec<u8>>,
 }
 
+/// A document timestamp whose signed bytes passed: its token, their SHA-256, and the
+/// certificates and CRLs the token's `SignedData` carries.
+struct DocumentToken {
+    der: Vec<u8>,
+    imprint: Vec<u8>,
+    certificates: Vec<Vec<u8>>,
+    crls: Vec<Vec<u8>>,
+}
+
 /// What a sound signature's chain, timestamps and revocation are judged with.
 struct Context<'a> {
-    anchors: &'a TrustAnchors,
+    roles: Roles<'a>,
     at: SystemTime,
     source: Option<&'a dyn RevocationSource>,
     dss: &'a Dss,
@@ -358,7 +421,7 @@ impl Context<'_> {
         signed: &Signed,
         later: &[&DocumentTimestamp],
     ) -> SignatureValidation {
-        if self.anchors.is_empty() {
+        if self.roles.signers.is_empty() && self.roles.timestamp_authorities.is_empty() {
             return SignatureValidation::sound(field, mine, None, None);
         }
         let tokens: Vec<Token<'_>> = signed
@@ -388,6 +451,20 @@ impl Context<'_> {
             .collect();
         let pool =
             RevocationPool::from_der(&revocation, self.policy.refuse_critical_ocsp_extensions);
+        let archived: Vec<Result<DocumentToken, Defect>> = later
+            .iter()
+            .map(|timestamp| self.document_token(timestamp))
+            .collect();
+        // Kept out of `pool`, which decides verdicts: these CRLs feed the state alone.
+        let archived_crls: Vec<RevocationData> = archived
+            .iter()
+            .flatten()
+            .flat_map(|token| &token.crls)
+            .cloned()
+            .map(RevocationData::Crl)
+            .collect();
+        let state_only =
+            RevocationPool::from_der(&archived_crls, self.policy.refuse_critical_ocsp_extensions);
 
         let stamped = tokens.iter().map(|token| {
             let certificates: Vec<&[u8]> = token
@@ -403,11 +480,12 @@ impl Context<'_> {
                 &certificates,
                 &signed.imprint,
                 &pool,
+                &state_only,
             )
         });
-        let archived = later
-            .iter()
-            .map(|timestamp| self.document_time(timestamp, signed, &pool));
+        let archived = archived
+            .into_iter()
+            .map(|token| self.document_time(token, signed, &pool, &state_only));
         let timestamps: Vec<JudgedTimestamp> = stamped.chain(archived).collect();
         let best_signature_time = timestamps
             .iter()
@@ -431,7 +509,7 @@ impl Context<'_> {
         match build_path(
             &signed.signer,
             &certificates,
-            self.anchors,
+            self.roles.signers,
             time,
             Purpose::Signing,
             Rules {
@@ -522,48 +600,62 @@ impl Context<'_> {
         }
     }
 
-    /// The document timestamp `timestamp` judged for `signed`: it proves its `genTime` when
-    /// its signed bytes pass the checks of a signature's, `/SubFilter /ETSI.RFC3161`
-    /// allowed, and its token proves a time over their SHA-256 ([`Context::proven_time`]),
-    /// its authority's path built from the certificates of the token, of `signed` and of
-    /// the `/DSS`.
-    fn document_time(
-        &self,
-        timestamp: &DocumentTimestamp,
-        signed: &Signed,
-        pool: &RevocationPool,
-    ) -> JudgedTimestamp {
-        let refused = |defect| JudgedTimestamp {
-            kind: TimestampKind::Document,
-            gen_time: None,
-            path: None,
-            defect: Some(TimestampDefect::SignedBytes(defect)),
-        };
-        let (end, contents, [b, c]) = match signed_bytes(
+    /// The token of the document timestamp `timestamp`, once its signed bytes pass the
+    /// checks of a signature's, `/SubFilter /ETSI.RFC3161` allowed.
+    fn document_token(&self, timestamp: &DocumentTimestamp) -> Result<DocumentToken, Defect> {
+        let (end, contents, [b, c]) = signed_bytes(
             self.doc,
             self.pdf,
             Some(timestamp.dict.clone()),
             self.policy,
             &[b"ETSI.RFC3161"],
-        ) {
-            Ok(bytes) => bytes,
-            Err(defect) => return refused(defect),
-        };
+        )?;
         let (Some(token), Some(first), Some(second)) = (
             der_prefix(&contents),
             self.pdf.get(..b),
             self.pdf.get(c..end),
         ) else {
-            return refused(Defect::ContentsNotDer);
+            return Err(Defect::ContentsNotDer);
         };
         let mut hasher = Sha256::new();
         hasher.update(first);
         hasher.update(second);
-        let imprint = hasher.finalize();
-        let own = SignedData::from_der(token)
-            .map(|data| data.certificates)
+        let (certificates, crls) = SignedData::from_der(token)
+            .map(|data| (data.certificates, data.crls))
             .unwrap_or_default();
-        let certificates: Vec<&[u8]> = own
+        Ok(DocumentToken {
+            der: token.to_vec(),
+            imprint: hasher.finalize().to_vec(),
+            certificates,
+            crls,
+        })
+    }
+
+    /// A document timestamp judged for `signed`: it proves its `genTime` when its signed
+    /// bytes passed and its token proves a time over their SHA-256
+    /// ([`Context::proven_time`]), its authority's path built from the certificates of the
+    /// token, of `signed` and of the `/DSS`.
+    fn document_time(
+        &self,
+        token: Result<DocumentToken, Defect>,
+        signed: &Signed,
+        pool: &RevocationPool,
+        state_only: &RevocationPool,
+    ) -> JudgedTimestamp {
+        let token = match token {
+            Ok(token) => token,
+            Err(defect) => {
+                return JudgedTimestamp {
+                    kind: TimestampKind::Document,
+                    gen_time: None,
+                    path: None,
+                    defect: Some(TimestampDefect::SignedBytes(defect)),
+                    authority_revocation: AuthorityRevocation::NoData,
+                };
+            }
+        };
+        let certificates: Vec<&[u8]> = token
+            .certificates
             .iter()
             .chain(&signed.certificates)
             .chain(&self.dss.certificates)
@@ -571,10 +663,11 @@ impl Context<'_> {
             .collect();
         self.proven_time(
             TimestampKind::Document,
-            token,
+            &token.der,
             &certificates,
-            &imprint,
+            &token.imprint,
             pool,
+            state_only,
         )
     }
 
@@ -593,7 +686,8 @@ impl Context<'_> {
     /// requires (ADR-0030), and passes revocation there, and it is not after the control
     /// date. Under `require_fresh_revocation`, the authority's path counts only a "not
     /// revoked" issued within 24 hours before the control date: its data has no proof of
-    /// existence.
+    /// existence. The authority's revocation state is read last, from `state_only`
+    /// too, and decides nothing.
     fn proven_time(
         &self,
         kind: TimestampKind,
@@ -601,28 +695,54 @@ impl Context<'_> {
         certificates: &[&[u8]],
         imprint: &[u8],
         pool: &RevocationPool,
+        state_only: &RevocationPool,
     ) -> JudgedTimestamp {
-        let entry = |gen_time, path, defect| JudgedTimestamp {
+        let entry = |gen_time, path, defect, authority_revocation| JudgedTimestamp {
             kind,
             gen_time,
             path,
             defect,
+            authority_revocation,
         };
+        let no_data = AuthorityRevocation::NoData;
         let verified = match nacre_tsp::verify_token(token, DigestAlgorithm::Sha256, imprint) {
             Ok(verified) => verified,
-            Err(error) => return entry(None, None, Some(TimestampDefect::Token(error))),
+            Err(error) => return entry(None, None, Some(TimestampDefect::Token(error)), no_data),
         };
         let time = x509_cert::time::Time::from(verified.gen_time()).to_system_time();
-        let path = match build_path(
-            verified.tsa_certificate(),
-            certificates,
-            self.anchors,
-            self.at,
-            Purpose::Timestamping,
-            Rules::STRICT,
-        ) {
+        let build = |rules| {
+            build_path(
+                verified.tsa_certificate(),
+                certificates,
+                self.roles.timestamp_authorities,
+                self.at,
+                Purpose::Timestamping,
+                rules,
+            )
+        };
+        let path = match build(Rules::STRICT) {
             Ok(path) => path,
-            Err(defect) => return entry(Some(time), None, Some(TimestampDefect::Chain(defect))),
+            Err(defect) => {
+                // A revocation stays declared once the authority expired: its path is then
+                // built again with no validity judged, for this state alone.
+                let state = if defect == ChainDefect::NoPath {
+                    no_data
+                } else {
+                    build(Rules {
+                        validity: false,
+                        ..Rules::STRICT
+                    })
+                    .map_or(no_data, |path| {
+                        declared(&path, pool, state_only, self.source)
+                    })
+                };
+                return entry(
+                    Some(time),
+                    None,
+                    Some(TimestampDefect::Chain(defect)),
+                    state,
+                );
+            }
         };
         let defect = if let Some(depth) = ca_without_key_identifier(&path) {
             Some(TimestampDefect::CaKeyIdentifierMissing { depth })
@@ -641,7 +761,8 @@ impl Context<'_> {
         } else {
             None
         };
-        entry(Some(time), Some(path), defect)
+        let state = declared(&path, pool, state_only, self.source);
+        entry(Some(time), Some(path), defect, state)
     }
 }
 
