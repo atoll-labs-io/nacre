@@ -135,3 +135,7 @@ A decision the person took is not logged here: it is an ADR or a story.
 | 2026-12-26 | s53-separate-anchor-sets | Story written and landed on the owner's order, to be built before s44 | The owner chose to add two anchor sets and the revocation state of authorities to `nacre-validate` |
 | 2026-12-26 | s53-separate-anchor-sets | s44, s47 and s49 now depend on s53 | They share `crates/nacre-validate/`; same later-id pattern the owner accepted for s52 on 2026-12-13 |
 | 2026-12-26 | — | Stories review not run again after the fixes; `Stories ready: no` stands | Every finding new to s53 is fixed; what stays critical is what the owner accepted on 2026-12-13 |
+| 2026-12-26 | s53-separate-anchor-sets | Plan approved without a human (`Plan validation: autonomous`); every subagent on `Model strong` (opus) | Complexity 4 in the story, above `Light up to: 2` |
+| 2026-12-27 | s53-separate-anchor-sets | Fix run 1: data carried by document timestamp tokens feeds the revocation state only, never a verdict | d-0001, fixed here by the person's choice; criterion 8 keeps existing results |
+| 2026-12-27 | — | Bench instability filed as #182 | Two sessions saw `campaign` stop before any comparison |
+| 2026-12-27 | s54-unusable-revocation-data | Written after d-0002; s44, s47 and s49 follow it; stories review not run again | The person chose to ship s53 and add a follow-up; one small story in the same crate, same order pattern as s53 |

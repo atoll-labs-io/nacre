@@ -758,7 +758,7 @@ Découpée de s18 le 2026-10-24 sur décision de la personne. Les formes et les 
 **As** développeur Rust qui n'active que les features dont il a besoin **I want** que la CI construise et teste chaque crate sous chaque combinaison de ses features **so that** une activation partielle ne casse jamais la compilation, ne perde aucun test et n'ajoute aucune dépendance cachée.
 
 - **Complexity**: 2
-- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets
+- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets, s54-unusable-revocation-data
 - **Surface**: `endpoint`
 - **Owns**: `.github/workflows/ci.yml`, `crates/*/Cargo.toml`
 
@@ -814,7 +814,7 @@ Découpée de s18 le 2026-10-24 sur décision de la personne, à partir du quatr
 **As** développeur Rust qui confronte Nacre à DSS **I want** que `nacre-pdf`, sur demande, retrouve une section de références croisées que `startxref` ou `/Prev` désigne mal, comme le fait DSS (PDFBox) **so that** la campagne reste à 100 % sur ces fichiers sans que `strict()` répare quoi que ce soit.
 
 - **Complexity**: 4
-- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets
+- **Depends on**: s18-validate-level, s52-judged-timestamps, s53-separate-anchor-sets, s54-unusable-revocation-data
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-pdf/`, `crates/nacre-validate/`, `conformance/campaign/`
 
@@ -848,7 +848,7 @@ Point de sécurité trouvé par le spike de s19 le 2026-10-25 et porté à la pe
 **As** développeur Rust qui confronte Nacre à DSS **I want** que chaque écart trouvé par le spike de s19 sur les signatures publiques de DSS soit compris jusqu'à sa cause puis corrigé **so that** la validation s'améliore réellement et que s19 livre ses fichiers à 100 % sans en retirer aucun.
 
 - **Complexity**: 5
-- **Depends on**: s48-detect-later-modifications, s52-judged-timestamps, s53-separate-anchor-sets
+- **Depends on**: s48-detect-later-modifications, s52-judged-timestamps, s53-separate-anchor-sets, s54-unusable-revocation-data
 - **Surface**: `endpoint`
 - **Owns**: `crates/nacre-validate/`, `crates/nacre-pdf/`, `crates/nacre-revocation/`, `docs/security/attacks/`, `conformance/corpus/foreign/`
 
@@ -934,3 +934,22 @@ Demandé par la recherche de la story s03 de Patelle (2026-12-08) ; son proprié
 
 ### Notes for the agent
 Risque principal : la date prouvée par les horodatages sert à juger le chemin du signataire dans le même appel ; chaque endroit qui lit les ancres (`validate.rs`, `level.rs`, `revocation.rs`, `chain.rs`) doit recevoir le bon jeu, sauf le niveau, structurel, qui reçoit l'union (ADR-0025, ADR-0032). Relever ces lectures une à une dans la recherche. Un essai jetable a montré que les deux jeux tiennent dans `validate.rs` et que les tests existants passent ; il ne couvrait pas l'état de révocation : si celui-ci demande de changer `crates/nacre-revocation/`, le signaler comme trou dans `Owns`. Les deux jeux sont une donnée de l'appelant, pas un interrupteur de `ValidationPolicy` : l'ADR-0026 ne s'applique donc pas. La forme de l'API (seconde fonction ou type qui porte les deux jeux) se tranche au plan ; les types publics ajoutés sont `#[non_exhaustive]`. Réutiliser la lecture de révocation existante, sans seconde lecture du jeton. Aucun code ne lit l'horloge système. Tests sur une PKI fictive. `docs/security/attacks/pades.md` et la documentation de la crate disent quand un jeu unique ne suffit pas ; ce texte part avec le code, pas avant.
+
+## s54-unusable-revocation-data — Rendre « pas de donnée » quand une donnée de révocation authentique est inexploitable
+**As** développeur d'une application qui vérifie des signatures **I want** que l'état de révocation d'une autorité d'horodatage ne dise pas « non révoqué » quand une donnée authentique la concernant n'a pas pu être exploitée **so that** « non révoqué » veuille toujours dire que rien, dans ce qui a été lu, ne dit le contraire.
+
+- **Complexity**: 2
+- **Depends on**: s53-separate-anchor-sets
+- **Surface**: `endpoint`
+- **Owns**: `crates/nacre-validate/`
+
+### Acceptance criteria
+- [ ] Une CRL signée par l'émetteur d'un certificat du chemin de l'autorité, mais sans `nextUpdate` ou portant une extension critique que Nacre ne traite pas, à côté d'une donnée saine et exploitable : `authority_revocation` vaut `NoData`, et non `NotRevoked`, sous `strict()` comme sous `dss()`.
+- [ ] Même résultat pour une réponse OCSP du bon émetteur que la politique appliquée refuse à cause d'une extension critique.
+- [ ] Une donnée exploitable qui déclare révoqué un certificat du chemin l'emporte : `Revoked`.
+- [ ] Une donnée inexploitable qui n'est pas signée par un émetteur habilité ne change rien : personne ne peut faire passer une autorité saine à `NoData` en ajoutant une donnée non authentique.
+- [ ] Aucun verdict, niveau, défaut ni `best_signature_time` ne change ; les tests existants passent sans être modifiés, sauf ceux qui fixent la limite documentée en s53, et la campagne garde 0 écart nouveau.
+- [ ] La documentation d'`AuthorityRevocation` ne présente plus ce cas comme une limite.
+
+### Notes for the agent
+Suite de la revue de s53, décidée par le propriétaire le 2026-12-27. Le critère de s53 promettait « révoqué » sans condition ; la crate documente depuis que les données inexploitables comptent comme absentes. `NoData` est la réponse prudente : l'appelant ne conclut rien. Vérifier la signature et l'habilitation de l'émetteur avant de tenir compte d'une donnée inexploitable. Ne pas chercher à lire le statut dans une donnée que Nacre refuse. Les entrées restent bornées comme en s53.
