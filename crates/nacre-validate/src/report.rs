@@ -39,8 +39,8 @@ pub struct SignatureValidation {
     pub best_signature_time: Option<SystemTime>,
     /// The timestamps judged for this signature, oldest first in file order: its signature
     /// timestamps in attribute order, then each document timestamp after it, by revision.
-    /// Empty when the signature has no timestamp, when no trust anchor was given, or when
-    /// the signature failed before its chain was judged. The earliest
+    /// Empty when the signature has no timestamp, when no trust anchor was given for either
+    /// role, or when the signature failed before its chain was judged. The earliest
     /// [`JudgedTimestamp::gen_time`] of the entries with no defect is
     /// [`SignatureValidation::best_signature_time`].
     pub timestamps: Vec<JudgedTimestamp>,
@@ -58,6 +58,37 @@ pub struct JudgedTimestamp {
     pub path: Option<CertificatePath>,
     /// The first rule the timestamp broke; `None` means it proves its `genTime`.
     pub defect: Option<TimestampDefect>,
+    /// What revocation data declares of the authority's path, whatever the dates. It changes
+    /// no verdict: [`JudgedTimestamp::defect`] is judged apart. It may be
+    /// [`AuthorityRevocation::Revoked`] with [`JudgedTimestamp::path`] `None`, for an
+    /// authority out of its validity at the control date.
+    pub authority_revocation: AuthorityRevocation,
+}
+
+/// What authentic revocation data, issued by who may, declares of a timestamp authority's
+/// path. The data read is the CRLs of the signature's CMS, of its timestamp tokens and of the
+/// tokens of the document timestamps after it, the CRLs and OCSP responses of the `/DSS`, and
+/// the answers of the [`RevocationSource`](nacre_core::RevocationSource) when one is given.
+/// The CRLs of document timestamp tokens count here only, never in a verdict.
+///
+/// Data the validator cannot use counts as absent, whatever it says of the certificate: for
+/// instance a CRL with a critical extension or without `nextUpdate`, an OCSP response with a critical extension under
+/// [`ValidationPolicy::refuse_critical_ocsp_extensions`](crate::ValidationPolicy::refuse_critical_ocsp_extensions),
+/// and any item past the first 256 of the document timestamp tokens, or past the first 256
+/// of the rest. [`AuthorityRevocation::NotRevoked`] therefore speaks of the usable data only;
+/// a caller that needs the authority's present status gives a source that asks its issuer.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorityRevocation {
+    /// Some usable data declares a certificate of the path below the anchor revoked or on
+    /// hold, whatever its dates, even if later data lifted the hold.
+    Revoked,
+    /// Each certificate of the path below the anchor has usable data, and none says
+    /// revoked. True also of an authority that is itself an anchor, which leaves no certificate to cover.
+    NotRevoked,
+    /// Anything else, a token that does not verify or an authority no anchor certifies
+    /// included.
+    NoData,
 }
 
 /// Where a judged timestamp sits.

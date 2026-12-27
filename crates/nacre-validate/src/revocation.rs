@@ -13,7 +13,7 @@ use x509_cert::Certificate;
 use x509_cert::crl::CertificateList;
 
 use crate::chain::in_validity;
-use crate::{CertificatePath, ValidationPolicy};
+use crate::{AuthorityRevocation, CertificatePath, ValidationPolicy};
 
 /// `id-ce-expiredCertsOnCRL` (RFC 5280, 5.2.7).
 const EXPIRED_CERTS_ON_CRL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.60");
@@ -369,6 +369,40 @@ pub(crate) fn judge_path(
         }
     }
     Ok(())
+}
+
+/// What the items of `pool` and `document_tokens` and the answers of `source` declare of the
+/// certificates of `path` below its anchor, whatever the dates: nothing here is a verdict.
+/// `document_tokens` is a pool of its own because no verdict may read it.
+pub(crate) fn declared(
+    path: &CertificatePath,
+    pool: &RevocationPool,
+    document_tokens: &RevocationPool,
+    source: Option<&dyn RevocationSource>,
+) -> AuthorityRevocation {
+    let mut state = AuthorityRevocation::NotRevoked;
+    for pair in path.certificates.windows(2) {
+        let [certificate, issuer] = pair else {
+            continue;
+        };
+        let verdicts: Vec<Verdict> = [pool, document_tokens]
+            .into_iter()
+            .flat_map(|pool| {
+                pool.items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| pool.verdict(index, item, certificate, issuer))
+            })
+            .chain(source.and_then(|source| pool.answer(source, certificate, issuer)))
+            .collect();
+        if verdicts.iter().any(|verdict| verdict.revoked.is_some()) {
+            return AuthorityRevocation::Revoked;
+        }
+        if verdicts.is_empty() {
+            state = AuthorityRevocation::NoData;
+        }
+    }
+    state
 }
 
 #[cfg(test)]

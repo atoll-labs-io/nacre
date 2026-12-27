@@ -1,0 +1,321 @@
+Working directory: /tmp/polype-qa-s53-separate-anchor-sets.QmI1eB/app (a downstream crate; path dependencies on a copy of the branch, tree 6917504b2eba3e9347b203748f5efb7a30f838bd)
+stdin: none
+$ qa-app ac1
+
+PDF: signer under House root, signature and document timestamps under TSP root, clean CRLs
+  - signers={House root} authorities={TSP root}
+    strict() and dss(): TotalPassed/None level=Some(BaselineLta) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA > CN=House root
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA > CN=TSP root
+      Document timestamp 2026-10-22T13:00:00Z defect=None authority_revocation=NotRevoked path: CN=Document TSA > CN=TSP CA > CN=TSP root
+  - swapped: signers={TSP root} authorities={House root}
+    strict() and dss(): Indeterminate/Some(NoCertificateChainFound) level=Some(BaselineLta) defect=None best_time=none
+      signer path: none
+      Signature timestamp 2026-10-22T08:00:00Z defect=Some(Chain(NoPath)) authority_revocation=NoData path: none
+      Document timestamp 2026-10-22T13:00:00Z defect=Some(Chain(NoPath)) authority_revocation=NoData path: none
+  - intermediates as anchors: signers={House CA} authorities={TSP CA}
+    strict() and dss(): TotalPassed/None level=Some(BaselineT) defect=None best_time=2026-10-22T08:00:00Z
+      signer path: CN=Signer > CN=House CA
+      Signature timestamp 2026-10-22T08:00:00Z defect=None authority_revocation=NotRevoked path: CN=TSA > CN=TSP CA
+      Document timestamp 2026-10-22T13:00:00Z defect=None authority_revocation=NotRevoked path: CN=Document TSA > CN=TSP CA
+exit code: 0
+
+$ qa-app   (no argument: the scenario program itself)
+usage: qa-app ac1|ac1-error|ac2|ac3|ac4|ac5|ac6 <dir>|ac7|ac7-source|ac7-tokens|ac7-limits
+exit code: 2
+
+===== Cargo.toml =====
+[package]
+name = "qa-app"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+nacre-validate = { path = "../copy/crates/nacre-validate" }
+nacre-core = { path = "../copy/crates/nacre-core", features = ["test-signer"] }
+nacre-cms = { path = "../copy/crates/nacre-cms" }
+nacre-pades = { path = "../copy/crates/nacre-pades" }
+nacre-pdf = { path = "../copy/crates/nacre-pdf" }
+nacre-tsp = { path = "../copy/crates/nacre-tsp" }
+nacre-revocation = { path = "../copy/crates/nacre-revocation" }
+nacre-conformance = { path = "../copy/crates/nacre-conformance", features = ["http"] }
+sha2 = "0.11"
+der = { version = "0.8", features = ["alloc", "derive", "oid", "pem"] }
+x509-cert = { version = "0.3", features = ["builder"] }
+spki = "0.8"
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
+[workspace]
+===== src/main.rs =====
+// A downstream application: only the public API of nacre-validate is called. The PKI, the CRLs
+// and the signed PDFs come from the crate's own fictitious forge (tests/support).
+#![allow(dead_code)]
+#[path = "../../copy/crates/nacre-validate/tests/support/mod.rs"]
+mod support;
+use der::{DateTime, Encode};
+use nacre_pades::Level;
+use nacre_revocation::CrlReason;
+use nacre_validate::*;
+use p256::ecdsa::SigningKey;
+use std::time::SystemTime;
+use support::forge::*;
+use x509_cert::{Certificate, time::Time};
+
+/// `tsa`, its tokens carrying `crls` in their SignedData.
+struct WithCrls<'a>(&'a ForgedTsa, Vec<Vec<u8>>);
+impl nacre_core::TimestampAuthority for WithCrls<'_> {
+    fn timestamp(&self, a: nacre_core::DigestAlgorithm, imprint: &[u8]) -> Result<Vec<u8>, nacre_core::Error> {
+        let mut token = nacre_cms::SignedData::from_der(&self.0.timestamp(a, imprint)?).unwrap();
+        token.crls = self.1.clone();
+        Ok(token.to_der().unwrap())
+    }
+}
+struct Ca(Certificate, SigningKey);
+fn d(c: &Certificate) -> Vec<u8> { c.to_der().unwrap() }
+fn dn(cn: &str) -> String { format!("CN={cn},O=Fictitious QA,C=FR") }
+fn root(cn: &str, serial: u64, k: u8) -> Ca { let k = key(&[k; 32]); Ca(issue(Role::Ca, &dn(cn), serial, &k, None, &k), k) }
+impl Ca {
+    fn sub(&self, cn: &str, serial: u64, k: u8) -> Ca { let k = key(&[k; 32]); Ca(issue(Role::Ca, &dn(cn), serial, &k, Some(&self.0), &self.1), k) }
+    fn leaf(&self, role: Role, cn: &str, serial: u64, k: u8, end: Time) -> (Certificate, SigningKey) {
+        let k = key(&[k; 32]);
+        (issue_valid(role, &dn(cn), serial, &k, Some(&self.0), &self.1, time(2026, 1, 1, 0, 0, 0), end), k)
+    }
+    fn crl(&self, this: Time, next: Time, revoked: &[(&Certificate, Time, Option<CrlReason>)]) -> Vec<u8> { crl_with_reasons(&self.0, &self.1, this, next, revoked) }
+    fn clean(&self) -> Vec<u8> { self.crl(time(2026, 10, 22, 12, 0, 0), time(2035, 1, 1, 0, 0, 0), &[]) }
+}
+fn set(cas: &[&Certificate]) -> TrustAnchors {
+    let ders: Vec<_> = cas.iter().map(|c| d(c)).collect();
+    TrustAnchors::from_certificates(ders.iter().map(Vec::as_slice)).unwrap()
+}
+fn sets(s: &[&Certificate], t: &[&Certificate]) -> AnchorSets { let mut a = AnchorSets::default(); a.signers = set(s); a.timestamp_authorities = set(t); a }
+fn cn(der_: &[u8]) -> String { use der::Decode; Certificate::from_der(der_).unwrap().tbs_certificate().subject().to_string().split(',').find(|p| p.starts_with("CN")).unwrap_or("?").to_string() }
+fn path(p: &Option<CertificatePath>) -> String { p.as_ref().map_or("none".into(), |p| p.certificates.iter().map(|c| cn(c)).collect::<Vec<_>>().join(" > ")) }
+fn hour(t: Option<SystemTime>) -> String { t.map_or("none".into(), |t| DateTime::from_system_time(t).unwrap().to_string()) }
+fn line(r: &SignatureValidation) -> String {
+    let mut s = format!("{:?}/{:?} level={:?} defect={:?} best_time={}\n      signer path: {}", r.report.indication(), r.report.sub_indication(), r.report.level().map(|l| l.profile), r.defect, hour(r.best_signature_time), path(&r.chain));
+    if r.timestamps.is_empty() { s += "\n      timestamps: none listed"; }
+    for t in &r.timestamps { s += &format!("\n      {:?} timestamp {} defect={:?} authority_revocation={:?} path: {}", t.kind, hour(t.gen_time), t.defect, t.authority_revocation, path(&t.path)); }
+    s
+}
+fn show(what: &str, pdf: &[u8], a: &AnchorSets, at: SystemTime) {
+    // Kept for the before/after comparison of the existing functions (ac8).
+    if let Ok(dir) = std::env::var("QA_DUMP") {
+        use sha2::Digest;
+        let h: String = sha2::Sha256::digest(pdf).iter().take(8).map(|b| format!("{b:02x}")).collect();
+        std::fs::write(format!("{dir}/{h}.pdf"), pdf).unwrap();
+    }
+    println!("  - {what}");
+    let of = |p: &ValidationPolicy| match validate_with_anchor_sets(pdf, a, at, None, p) { Ok(v) => v.iter().map(line).collect::<Vec<_>>().join("\n"), Err(e) => format!("Err({:?}): {e}", e.kind()) };
+    let (s, l) = (of(&ValidationPolicy::strict()), of(&ValidationPolicy::dss()));
+    if s == l { println!("    strict() and dss(): {s}") } else { println!("    strict(): {s}\n    dss():    {l}") }
+}
+
+fn main() {
+    let far = time(2036, 1, 1, 0, 0, 0);
+    let at = instant(2026, 10, 23, 0, 0, 0);
+    let which = std::env::args().nth(1).unwrap_or_default();
+    // Two hierarchies with an intermediate each, plus an unrelated root.
+    let house = root("House root", 11, 0x11); let house_ca = house.sub("House CA", 12, 0x12);
+    let tsp = root("TSP root", 21, 0x21); let tsp_ca = tsp.sub("TSP CA", 22, 0x22);
+    let other = root("Unrelated root", 31, 0x31);
+    let signer_until = |ca: &Ca, end| { let (c, k) = ca.leaf(Role::Signer, "Signer", 13, 0x13, end); (c.clone(), ChainSigner { key: k, chain: vec![d(&c), d(&ca.0)] }) };
+    let tsa_of = |ca: &Ca, name: &str, serial, k, h| { let (c, k) = ca.leaf(Role::Tsa, name, serial, k, time(2027, 1, 1, 0, 0, 0)); (c.clone(), ForgedTsa { key: k, certificates: vec![d(&c), d(&ca.0)], gen_time: DateTime::new(2026, 10, 22, h, 0, 0).unwrap(), imprint: None }) };
+    let clean = [house.clean(), house_ca.clean(), tsp.clean(), tsp_ca.clean()];
+    let (signer_cert, signer) = signer_until(&house_ca, far);
+    let (tsa_cert, tsa) = tsa_of(&tsp_ca, "TSA", 23, 0x23, 8);
+    let (_, doc_tsa) = tsa_of(&tsp_ca, "Document TSA", 24, 0x24, 13);
+    let t = signed(&signer, Level::T { tsa: &tsa });
+    let lta = document_timestamp(&with_dss(&t, &[], &clean), &doc_tsa);
+    let (h, p, o) = (&house.0, &tsp.0, &other.0);
+    if let Ok(dir) = std::env::var("QA_DUMP") { for (n, c) in [("house", h), ("tsp", p)] { std::fs::write(format!("{dir}/{n}.der"), d(c)).unwrap(); } }
+    match which.as_str() {
+        "ac1" => {
+            println!("PDF: signer under House root, signature and document timestamps under TSP root, clean CRLs");
+            show("signers={House root} authorities={TSP root}", &lta, &sets(&[h], &[p]), at);
+            show("swapped: signers={TSP root} authorities={House root}", &lta, &sets(&[p], &[h]), at);
+            show("intermediates as anchors: signers={House CA} authorities={TSP CA}", &lta, &sets(&[&house_ca.0], &[&tsp_ca.0]), at);
+        }
+        "ac1-error" => {
+            println!("Inputs a caller could plausibly give by mistake");
+            let good = sets(&[h], &[p]);
+            show("both sets empty (AnchorSets::default())", &lta, &AnchorSets::default(), at);
+            show("empty file", b"", &good, at);
+            show("text file", b"not a pdf at all", &good, at);
+            show("truncated PDF", &lta[..lta.len() / 2], &good, at);
+            for (what, bytes) in [("PEM given as an anchor", b"-----BEGIN CERTIFICATE-----\nMIIB\n".to_vec()), ("garbage given as an anchor", b"garbage".to_vec())] {
+                match TrustAnchors::from_certificates([bytes.as_slice()]) { Ok(_) => println!("  - {what}: accepted"), Err(e) => println!("  - {what}: Err({:?}): {e}", e.kind()) }
+            }
+        }
+        "ac2" => {
+            show("signer root only in the second set: signers={Unrelated root} authorities={House root, TSP root}", &lta, &sets(&[o], &[h, p]), at);
+            show("first set empty: signers={} authorities={House root, TSP root}", &lta, &sets(&[], &[h, p]), at);
+            show("first set empty: signers={} authorities={TSP root}", &lta, &sets(&[], &[p]), at);
+            show("the signer's own certificate among the authorities only", &lta, &sets(&[], &[&signer_cert, p]), at);
+        }
+        "ac3" => {
+            let (cert, short) = signer_until(&house_ca, time(2026, 10, 22, 12, 0, 0));
+            let _ = cert;
+            let (_, house_tsa) = tsa_of(&house_ca, "House TSA", 14, 0x14, 8);
+            let stamped = with_dss(&signed(&short, Level::T { tsa: &house_tsa }), &[], &clean);
+            let bare = with_dss(&signed(&short, Level::B), &[], &clean);
+            println!("Signer expired 2026-10-22T12:00Z, stamped at 08:00 by an authority under the same House root; judged 2026-10-23");
+            show("control: House root in both sets", &stamped, &sets(&[h], &[h]), at);
+            show("authority root only in the first set", &stamped, &sets(&[h], &[p]), at);
+            show("second set empty", &stamped, &sets(&[h], &[]), at);
+            show("same signer with no timestamp, authorities={TSP root}", &bare, &sets(&[h], &[p]), at);
+            show("same signer with no timestamp, second set empty", &bare, &sets(&[h], &[]), at);
+        }
+        "ac4" => {
+            let (_, short) = signer_until(&house_ca, time(2026, 10, 22, 12, 0, 0));
+            let pdf = with_dss(&signed(&short, Level::T { tsa: &tsa }), &[], &clean);
+            println!("Signer expired 2026-10-22T12:00Z, stamped at 08:00 under TSP root; judged 2026-10-23");
+            show("two sets", &pdf, &sets(&[h], &[p]), at);
+            for (n, pol) in [("strict", ValidationPolicy::strict()), ("dss", ValidationPolicy::dss())] {
+                let one = validate_with_policy(&pdf, &set(&[h, p]), at, None, &pol).unwrap();
+                let two = validate_with_anchor_sets(&pdf, &sets(&[h], &[p]), at, None, &pol).unwrap();
+                println!("  - {n}(): one set {{House root, TSP root}}: {}\n    whole result identical to the two sets: {}", line(&one[0]), format!("{one:?}") == format!("{two:?}"));
+            }
+        }
+        "ac5" => {
+            println!("Two roots bearing the same name 'Twin root', different keys: A issues the signer, B the authority");
+            let (a, b) = (root("Twin root", 41, 0x41), root("Twin root", 42, 0x42));
+            let (sc, s) = signer_until(&a, far); let (tc, ts) = tsa_of(&b, "TSA", 23, 0x23, 8);
+            let t = signed(&s, Level::T { tsa: &ts });
+            let seven = time(2026, 10, 22, 7, 0, 0); let (n, f) = (time(2026, 10, 22, 12, 0, 0), time(2035, 1, 1, 0, 0, 0));
+            let two = sets(&[&a.0], &[&b.0]);
+            show("control: a CRL from each", &with_dss(&t, &[], &[a.clean(), b.clean()]), &two, at);
+            show("only B's CRL, clean: nothing for the signer", &with_dss(&t, &[], &[b.clean()]), &two, at);
+            show("A clean, B's CRL lists the signer's serial as revoked", &with_dss(&t, &[], &[a.clean(), b.crl(n, f, &[(&sc, seven, None)])]), &two, at);
+            show("only A's CRL, clean: nothing for the authority", &with_dss(&t, &[], &[a.clean()]), &two, at);
+            show("B clean, A's CRL lists the authority's serial as revoked", &with_dss(&t, &[], &[b.clean(), a.crl(n, f, &[(&tc, seven, None)])]), &two, at);
+            // OCSP for the signer, answered by the other root.
+            let good_by_b = ocsp(&sc, &a.0, &b.1, &b.0, None, n, None, &[]);
+            let good_by_a = ocsp(&sc, &a.0, &a.1, &a.0, None, n, None, &[]);
+            show("signer's OCSP 'good' signed by A (control)", &with_dss_ocsps(&t, &[], &[b.clean()], &[good_by_a]), &two, at);
+            show("signer's OCSP 'good' signed by B", &with_dss_ocsps(&t, &[], &[b.clean()], &[good_by_b]), &two, at);
+        }
+        "ac6" => {
+            println!("Forged B-LTA: roots given by configuration only");
+            for (n, pol) in [("strict", ValidationPolicy::strict()), ("dss", ValidationPolicy::dss())] {
+                let lvl = |a: &TrustAnchors| validate_with_policy(&lta, a, at, None, &pol).unwrap()[0].report.level();
+                println!("  {n}(): two sets {:?}\n    union      {:?}\n    swapped    {:?}", validate_with_anchor_sets(&lta, &sets(&[h], &[p]), at, None, &pol).unwrap()[0].report.level(), lvl(&set(&[h, p])), validate_with_anchor_sets(&lta, &sets(&[p], &[h]), at, None, &pol).unwrap()[0].report.level());
+            }
+            println!("Level with two sets against the level with their union, every pairing of these sets:");
+            let all = [("none", vec![]), ("House root", vec![h]), ("TSP root", vec![p]), ("both roots", vec![h, p]), ("House CA", vec![&house_ca.0]), ("TSP CA", vec![&tsp_ca.0]), ("Unrelated root", vec![o])];
+            for (sn, sv) in &all { for (tn, tv) in &all { for (strict, pol) in [(true, ValidationPolicy::strict()), (false, ValidationPolicy::dss())] {
+                let two = validate_with_anchor_sets(&lta, &sets(sv, tv), at, None, &pol).unwrap()[0].report.level();
+                let one = validate_with_policy(&lta, &set(&[sv.clone(), tv.clone()].concat()), at, None, &pol).unwrap()[0].report.level();
+                if strict || two != one { println!("  signers={{{sn}}} authorities={{{tn}}}: {:?} {}", two.map(|l| l.profile), if two == one { "= union" } else { "DIFFERS from union" }); }
+            } } }
+            let root_dir = std::env::args().nth(2).unwrap();
+            let pem = |n: &str| der::pem::decode_vec(&std::fs::read(format!("{root_dir}/anchors/{n}")).unwrap()).unwrap().1;
+            let pdf = std::fs::read(format!("{root_dir}/public/<public B-LTA file of s51>.pdf")).unwrap();
+            let (s, x, y) = (pem("nacre-test-signer.pem"), pem("digicert-assured-id-root-ca.pem"), pem("ssl-com-root-rsa.pem"));
+            let mut a = AnchorSets::default();
+            a.signers = TrustAnchors::from_certificates([s.as_slice()]).unwrap();
+            a.timestamp_authorities = TrustAnchors::from_certificates([x.as_slice(), y.as_slice()]).unwrap();
+            println!("Public B-LTA file of s51, judged at the present time");
+            show("two sets", &pdf, &a, SystemTime::now());
+            let union = TrustAnchors::from_certificates([s.as_slice(), &x, &y]).unwrap();
+            for (n, pol) in [("strict", ValidationPolicy::strict()), ("dss", ValidationPolicy::dss())] { println!("  - {n}(): union: {:?}", validate_with_policy(&pdf, &union, SystemTime::now(), None, &pol).unwrap()[0].report.level()); }
+        }
+        "ac7" => {
+            let (n, f) = (time(2026, 10, 22, 12, 0, 0), time(2035, 1, 1, 0, 0, 0));
+            let jan = time(2026, 1, 15, 0, 0, 0); let feb = time(2026, 2, 1, 0, 0, 0);
+            let run = |what: &str, crls: Vec<Vec<u8>>, at: SystemTime| {
+                let mut all = vec![house.clean(), house_ca.clean()]; all.extend(crls);
+                show(what, &with_dss(&t, &[], &all), &sets(&[h], &[p]), at);
+            };
+            println!("Path: TSA > TSP CA > TSP root (anchor). TSA valid 2026-01-01 to 2027-01-01");
+            run("every certificate covered, none revoked", vec![tsp.clean(), tsp_ca.clean()], at);
+            run("no data at all", vec![], at);
+            run("only the CA covered", vec![tsp.clean()], at);
+            run("only the TSA covered", vec![tsp_ca.clean()], at);
+            run("TSA revoked (before the stamp)", vec![tsp.clean(), tsp_ca.crl(n, f, &[(&tsa_cert, time(2026, 10, 22, 7, 0, 0), None)])], at);
+            run("TSA revoked after the stamp", vec![tsp.clean(), tsp_ca.crl(n, f, &[(&tsa_cert, time(2026, 10, 22, 9, 0, 0), None)])], at);
+            run("TSA on hold in a CRL out of date since February, clean in the current one", vec![tsp.clean(), tsp_ca.clean(), tsp_ca.crl(jan, feb, &[(&tsa_cert, jan, Some(CrlReason::CertificateHold))])], at);
+            run("TSP CA revoked, TSA without data", vec![tsp.crl(n, f, &[(&tsp_ca.0, n, None)])], at);
+            run("only CRLs out of date since February, none revoked", vec![tsp.crl(jan, feb, &[]), tsp_ca.crl(jan, feb, &[])], at);
+            run("TSA revoked by a CRL signed with another CA's key", vec![tsp.clean(), crl(&tsp_ca.0, &house_ca.1, n, f, &[(&tsa_cert, n)])], at);
+            run("the anchor itself listed as revoked on its own CRL", vec![tsp_ca.clean(), tsp.crl(n, f, &[(&tsp.0, n, None)])], at);
+            let later = instant(2028, 1, 1, 0, 0, 0);
+            run("judged 2028, TSA expired: revoked", vec![tsp.clean(), tsp_ca.crl(n, f, &[(&tsa_cert, n, None)])], later);
+            run("judged 2028, TSA expired: not revoked", vec![tsp.clean(), tsp_ca.clean()], later);
+            println!("Timestamps with no path");
+            let crls = [house.clean(), house_ca.clean(), tsp.clean(), tsp_ca.crl(n, f, &[(&tsa_cert, n, None)])];
+            show("TSA revoked, but its root is only among the signers", &with_dss(&t, &[], &crls), &sets(&[h, p], &[o]), at);
+            let mut bad = tsa_of(&tsp_ca, "TSA", 23, 0x23, 8).1; bad.imprint = Some(vec![0; 32]);
+            show("TSA revoked, token over another imprint", &with_dss(&signed(&signer, Level::T { tsa: &bad }), &[], &crls), &sets(&[h], &[p]), at);
+        }
+        "ac7-source" => {
+            println!("The document holds no data on the authority; a RevocationSource is given. House CRLs are in the document.");
+            let n = time(2026, 10, 22, 12, 0, 0); let f = time(2035, 1, 1, 0, 0, 0);
+            let pdf = with_dss(&t, &[], &[house.clean(), house_ca.clean()]);
+            for (what, ca_crl, failing) in [("answers clean", tsp_ca.clean(), false), ("answers revoked", tsp_ca.crl(n, f, &[(&tsa_cert, n, None)]), false), ("fails", vec![], true)] {
+                let source = support::Stub { intermediate: d(&tsp_ca.0), intermediate_crl: ca_crl, root_crl: tsp.clean(), failing };
+                for (when, at) in [("2026-10-23", at), ("2028-01-01, TSA expired", instant(2028, 1, 1, 0, 0, 0))] {
+                    let r = validate_with_anchor_sets(&pdf, &sets(&[h], &[p]), at, Some(&source), &ValidationPolicy::strict()).unwrap();
+                    println!("  - source {what}, judged {when}\n    strict(): {}", line(&r[0]));
+                }
+            }
+        }
+        "ac7-tokens" => {
+            let (n, f) = (time(2026, 10, 22, 12, 0, 0), time(2035, 1, 1, 0, 0, 0));
+            let later = instant(2028, 1, 1, 0, 0, 0);
+            println!("The CRLs are carried by the token of a timestamp, not by the /DSS. TSA stamps the signature, Document TSA the document; both under TSP CA > TSP root");
+            // Verdict, defects, paths and dates with the state taken out: must equal the file whose token carries nothing.
+            let bare = |r: &SignatureValidation| { let mut s = line(r); for v in ["NotRevoked", "Revoked", "NoData"] { s = s.replace(&format!(" authority_revocation={v}"), ""); } s };
+            let run = |what: &str, dss_crls: &[Vec<u8>], token_crls: Vec<Vec<u8>>, a: &AnchorSets, at: SystemTime| {
+                let base = with_dss(&t, &[], dss_crls);
+                let carried = document_timestamp(&base, &WithCrls(&doc_tsa, token_crls));
+                let plain = document_timestamp(&base, &doc_tsa);
+                show(what, &carried, a, at);
+                for (name, pol) in [("strict", ValidationPolicy::strict()), ("dss", ValidationPolicy::dss())] {
+                    let of = |pdf: &[u8]| bare(&validate_with_anchor_sets(pdf, a, at, None, &pol).unwrap()[0]);
+                    println!("    {name}(): verdict, level, defects, paths and dates equal to those of the file whose document token carries no CRL: {}", of(&carried) == of(&plain));
+                }
+            };
+            let two = sets(&[h], &[p]);
+            let revoking = || tsp_ca.crl(n, f, &[(&tsa_cert, n, None)]);
+            let house_only = [house.clean(), house_ca.clean()];
+            run("/DSS clean; document token carries a CRL revoking TSA", &clean, vec![revoking()], &two, at);
+            run("same, judged 2028, authorities expired", &clean, vec![revoking()], &two, later);
+            run("/DSS silent on the authorities; document token carries clean CRLs for the whole path", &house_only, vec![tsp.clean(), tsp_ca.clean()], &two, at);
+            run("/DSS silent on the authorities; document token carries nothing", &house_only, vec![], &two, at);
+            run("/DSS silent; document token carries a revoking CRL signed with another CA's key", &house_only, vec![tsp.clean(), crl(&tsp_ca.0, &house_ca.1, n, f, &[(&tsa_cert, n)])], &two, at);
+            run("/DSS clean; document token carries a revoking CRL, TSP root only among the signers", &clean, vec![revoking()], &sets(&[h, p], &[o]), at);
+            run("/DSS clean; document token carries a CRL revoking the SIGNER, from its own CA", &clean, vec![house_ca.crl(n, f, &[(&signer_cert, time(2026, 10, 22, 7, 0, 0), None)])], &two, at);
+            run("/DSS clean; document token carries bytes that are no CRL", &clean, vec![vec![0x30, 0x03, 0x02, 0x01, 0x05]], &two, at);
+            println!("Signature timestamp token carrying the CRLs, no document timestamp");
+            for (what, crls) in [("clean CRLs for the whole path", vec![tsp.clean(), tsp_ca.clean()]), ("a CRL revoking TSA", vec![tsp.clean(), revoking()])] {
+                let s = signed(&signer, Level::T { tsa: &WithCrls(&tsa, crls) });
+                show(what, &with_dss(&s, &[], &house_only), &two, at);
+            }
+        }
+        "ac7-limits" => {
+            use p256::ecdsa::{DerSignature, signature::hazmat::PrehashSigner};
+            use sha2::Digest;
+            use x509_cert::{crl::CertificateList, ext::Extension};
+            use der::{Decode, asn1::{BitString, OctetString, ObjectIdentifier}};
+            let (n, f) = (time(2026, 10, 22, 12, 0, 0), time(2035, 1, 1, 0, 0, 0));
+            // A CRL of TSP CA revoking TSA, edited then signed again by TSP CA: authentic, from the right issuer.
+            let edited = |edit: &dyn Fn(&mut CertificateList)| {
+                let mut list = CertificateList::from_der(&tsp_ca.crl(n, f, &[(&tsa_cert, n, None)])).unwrap();
+                edit(&mut list);
+                let sig: DerSignature = tsp_ca.1.sign_prehash(&sha2::Sha256::digest(list.tbs_cert_list.to_der().unwrap())).unwrap();
+                list.signature = BitString::from_bytes(sig.as_bytes()).unwrap();
+                list.to_der().unwrap()
+            };
+            println!("Authentic data of the right issuer declaring TSA revoked, beside a clean CRL for each certificate");
+            let run = |what: &str, first: Vec<Vec<u8>>, ocsps: Vec<Vec<u8>>| {
+                let mut all = first; all.extend(clean.iter().cloned());
+                show(what, &with_dss_ocsps(&t, &[], &all, &ocsps), &sets(&[h], &[p]), at);
+            };
+            run("control: signed again unchanged", vec![edited(&|_| ())], vec![]);
+            run("CRL without nextUpdate", vec![edited(&|l| l.tbs_cert_list.next_update = None)], vec![]);
+            // issuingDistributionPoint { onlyContainsUserCerts TRUE }, critical as RFC 5280 requires.
+            run("partitioned CRL (critical issuingDistributionPoint)", vec![edited(&|l| l.tbs_cert_list.crl_extensions.get_or_insert_with(Vec::new).push(Extension { extn_id: ObjectIdentifier::new_unwrap("2.5.29.28"), critical: true, extn_value: OctetString::new(vec![0x30, 0x03, 0x81, 0x01, 0xff]).unwrap() }))], vec![]);
+            run("OCSP response 'revoked' (control)", vec![], vec![ocsp(&tsa_cert, &tsp_ca.0, &tsp_ca.1, &tsp_ca.0, None, n, Some((n, None)), &[])]);
+            run("OCSP response 'revoked' with a critical extension", vec![], vec![ocsp(&tsa_cert, &tsp_ca.0, &tsp_ca.1, &tsp_ca.0, None, n, Some((n, None)), &[OcspExtension::archive_cutoff(n, true, OcspPlace::Single)])]);
+        }
+        _ => { eprintln!("usage: qa-app ac1|ac1-error|ac2|ac3|ac4|ac5|ac6 <dir>|ac7|ac7-source|ac7-tokens|ac7-limits"); std::process::exit(2) }
+    }
+}

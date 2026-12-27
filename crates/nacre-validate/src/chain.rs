@@ -127,6 +127,31 @@ impl TrustAnchors {
     }
 }
 
+/// The certificates a caller trusts, by the role each may play: a signer's path ends in
+/// [`AnchorSets::signers`], a timestamp authority's in [`AnchorSets::timestamp_authorities`],
+/// and neither set ever serves the other role. [`AnchorSets::default`] trusts none.
+#[non_exhaustive]
+#[derive(Debug, Clone, Default)]
+pub struct AnchorSets {
+    /// Where a signer's certification path may end.
+    pub signers: TrustAnchors,
+    /// Where the path of a timestamp authority may end.
+    pub timestamp_authorities: TrustAnchors,
+}
+
+impl AnchorSets {
+    /// Both sets as one, for what is structural and gives no trust: the level (ADR-0025).
+    pub(crate) fn union(&self) -> TrustAnchors {
+        let mut anchors = self.signers.anchors.clone();
+        for node in &self.timestamp_authorities.anchors {
+            if !anchors.iter().any(|known| known.der == node.der) {
+                anchors.push(node.clone());
+            }
+        }
+        TrustAnchors { anchors }
+    }
+}
+
 /// A valid certification path, as DER, leaf first, the trust anchor last. Its revocation
 /// is not judged.
 #[non_exhaustive]
